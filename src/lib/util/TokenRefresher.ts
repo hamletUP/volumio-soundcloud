@@ -1,5 +1,5 @@
 import sc from '../SoundCloudContext';
-import Model from '../model';
+import { applyCredentials } from './Credentials';
 import SoundCloud from 'soundcloud-fetch';
 
 /**
@@ -44,39 +44,6 @@ export function getJWTClaims(token: string): Record<string, any> {
   }
 }
 
-function getCookieValue(cookie: string, name: string): string {
-  for (const part of cookie.split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) {
-      const value = part.slice(i + 1).trim();
-      try {
-        return decodeURIComponent(value);
-      }
-      catch {
-        return value;
-      }
-    }
-  }
-  return '';
-}
-
-export function setCookieValue(cookie: string, name: string, value: string): string {
-  let found = false;
-  const parts = cookie.split(';').map((part) => {
-    const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) {
-      found = true;
-      const leading = part.match(/^\s*/)?.[0] || '';
-      return `${leading}${name}=${value}`;
-    }
-    return part;
-  });
-  if (!found) {
-    parts.push(` ${name}=${value}`);
-  }
-  return parts.join(';');
-}
-
 export default class TokenRefresher {
 
   static #timer: NodeJS.Timeout | null = null;
@@ -103,25 +70,17 @@ export default class TokenRefresher {
     }
   }
 
-  static #getCredentials(): Credentials | null {
-    const type = sc.getConfigValue('credentialsType');
-    if (type === 'cookie') {
-      const cookie = sc.getConfigValue('cookie');
-      return {
-        accessToken: getCookieValue(cookie, 'oauth_token'),
-        refreshToken: getCookieValue(cookie, 'oauth_refresh_token')
-      };
-    }
+  static #getCredentials(): Credentials {
     return {
-      accessToken: sc.getConfigValue('accessToken').trim().replace(/^OAuth\s+/i, ''),
-      refreshToken: sc.getConfigValue('refreshToken').trim()
+      accessToken: sc.getConfigValue('accessToken'),
+      refreshToken: sc.getConfigValue('refreshToken')
     };
   }
 
   static #schedule(delaySec?: number) {
     this.#clearTimer();
     const creds = this.#getCredentials();
-    if (!creds || !creds.accessToken || !creds.refreshToken) {
+    if (!creds.accessToken || !creds.refreshToken) {
       sc.getLogger().info('[soundcloud] No refresh token configured - access token will not be renewed automatically.');
       return;
     }
@@ -162,7 +121,7 @@ export default class TokenRefresher {
   static async #doRefresh() {
     const generation = this.#generation;
     const creds = this.#getCredentials();
-    if (!creds || !creds.refreshToken) {
+    if (!creds.refreshToken) {
       return;
     }
     try {
@@ -217,20 +176,10 @@ export default class TokenRefresher {
   }
 
   static #store(accessToken: string, refreshToken: string) {
-    if (sc.getConfigValue('credentialsType') === 'cookie') {
-      let cookie = sc.getConfigValue('cookie');
-      cookie = setCookieValue(cookie, 'oauth_refresh_token', refreshToken);
-      cookie = setCookieValue(cookie, 'oauth_token', accessToken);
-      sc.setConfigValue('cookie', cookie);
-      sc.saveConfig();
-      Model.setCookie(cookie);
-    }
-    else {
-      // Refresh token first: the old one is already spent.
-      sc.setConfigValue('refreshToken', refreshToken);
-      sc.setConfigValue('accessToken', accessToken);
-      sc.saveConfig();
-      Model.setAccessToken(accessToken);
-    }
+    // Refresh token first: the old one is already spent.
+    sc.setConfigValue('refreshToken', refreshToken);
+    sc.setConfigValue('accessToken', accessToken);
+    sc.saveConfig();
+    applyCredentials();
   }
 }

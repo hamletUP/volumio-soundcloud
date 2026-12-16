@@ -16,9 +16,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 var _a, _TokenRefresher_timer, _TokenRefresher_failures, _TokenRefresher_running, _TokenRefresher_generation, _TokenRefresher_clearTimer, _TokenRefresher_getCredentials, _TokenRefresher_schedule, _TokenRefresher_doRefresh, _TokenRefresher_store;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getJWTClaims = getJWTClaims;
-exports.setCookieValue = setCookieValue;
 const SoundCloudContext_1 = __importDefault(require("../SoundCloudContext"));
-const model_1 = __importDefault(require("../model"));
+const Credentials_1 = require("./Credentials");
 const soundcloud_fetch_1 = __importDefault(require("soundcloud-fetch"));
 /**
  * Keeps the SoundCloud access token valid.
@@ -54,37 +53,6 @@ function getJWTClaims(token) {
         return {};
     }
 }
-function getCookieValue(cookie, name) {
-    for (const part of cookie.split(';')) {
-        const i = part.indexOf('=');
-        if (i > 0 && part.slice(0, i).trim() === name) {
-            const value = part.slice(i + 1).trim();
-            try {
-                return decodeURIComponent(value);
-            }
-            catch {
-                return value;
-            }
-        }
-    }
-    return '';
-}
-function setCookieValue(cookie, name, value) {
-    let found = false;
-    const parts = cookie.split(';').map((part) => {
-        const i = part.indexOf('=');
-        if (i > 0 && part.slice(0, i).trim() === name) {
-            found = true;
-            const leading = part.match(/^\s*/)?.[0] || '';
-            return `${leading}${name}=${value}`;
-        }
-        return part;
-    });
-    if (!found) {
-        parts.push(` ${name}=${value}`);
-    }
-    return parts.join(';');
-}
 class TokenRefresher {
     static start() {
         this.stop();
@@ -111,22 +79,14 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
         __classPrivateFieldSet(this, _a, null, "f", _TokenRefresher_timer);
     }
 }, _TokenRefresher_getCredentials = function _TokenRefresher_getCredentials() {
-    const type = SoundCloudContext_1.default.getConfigValue('credentialsType');
-    if (type === 'cookie') {
-        const cookie = SoundCloudContext_1.default.getConfigValue('cookie');
-        return {
-            accessToken: getCookieValue(cookie, 'oauth_token'),
-            refreshToken: getCookieValue(cookie, 'oauth_refresh_token')
-        };
-    }
     return {
-        accessToken: SoundCloudContext_1.default.getConfigValue('accessToken').trim().replace(/^OAuth\s+/i, ''),
-        refreshToken: SoundCloudContext_1.default.getConfigValue('refreshToken').trim()
+        accessToken: SoundCloudContext_1.default.getConfigValue('accessToken'),
+        refreshToken: SoundCloudContext_1.default.getConfigValue('refreshToken')
     };
 }, _TokenRefresher_schedule = function _TokenRefresher_schedule(delaySec) {
     __classPrivateFieldGet(this, _a, "m", _TokenRefresher_clearTimer).call(this);
     const creds = __classPrivateFieldGet(this, _a, "m", _TokenRefresher_getCredentials).call(this);
-    if (!creds || !creds.accessToken || !creds.refreshToken) {
+    if (!creds.accessToken || !creds.refreshToken) {
         SoundCloudContext_1.default.getLogger().info('[soundcloud] No refresh token configured - access token will not be renewed automatically.');
         return;
     }
@@ -157,7 +117,7 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
     var _b;
     const generation = __classPrivateFieldGet(this, _a, "f", _TokenRefresher_generation);
     const creds = __classPrivateFieldGet(this, _a, "m", _TokenRefresher_getCredentials).call(this);
-    if (!creds || !creds.refreshToken) {
+    if (!creds.refreshToken) {
         return;
     }
     try {
@@ -210,21 +170,11 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
         __classPrivateFieldGet(this, _a, "m", _TokenRefresher_schedule).call(this, delay);
     }
 }, _TokenRefresher_store = function _TokenRefresher_store(accessToken, refreshToken) {
-    if (SoundCloudContext_1.default.getConfigValue('credentialsType') === 'cookie') {
-        let cookie = SoundCloudContext_1.default.getConfigValue('cookie');
-        cookie = setCookieValue(cookie, 'oauth_refresh_token', refreshToken);
-        cookie = setCookieValue(cookie, 'oauth_token', accessToken);
-        SoundCloudContext_1.default.setConfigValue('cookie', cookie);
-        SoundCloudContext_1.default.saveConfig();
-        model_1.default.setCookie(cookie);
-    }
-    else {
-        // Refresh token first: the old one is already spent.
-        SoundCloudContext_1.default.setConfigValue('refreshToken', refreshToken);
-        SoundCloudContext_1.default.setConfigValue('accessToken', accessToken);
-        SoundCloudContext_1.default.saveConfig();
-        model_1.default.setAccessToken(accessToken);
-    }
+    // Refresh token first: the old one is already spent.
+    SoundCloudContext_1.default.setConfigValue('refreshToken', refreshToken);
+    SoundCloudContext_1.default.setConfigValue('accessToken', accessToken);
+    SoundCloudContext_1.default.saveConfig();
+    (0, Credentials_1.applyCredentials)();
 };
 _TokenRefresher_timer = { value: null };
 _TokenRefresher_failures = { value: 0 };

@@ -21,10 +21,31 @@ High-quality streams (AAC 256kbps) available with Go+ accounts are not supported
 
 DRM-ed streams are not supported at all.
 
+### Signing in
+
+Without signing in you can browse, search and play public content. Signing in gives access to your library, likes, feed and play history.
+
+SoundCloud's website keeps the login in two cookies: `oauth_token` (expires within a day) and `oauth_refresh_token` (used once to get a new `oauth_token`; a new refresh token comes with it). The plugin needs both, and then renews the login by itself.
+
+1. Open a **private/incognito window**, go to soundcloud.com and sign in.
+2. Open DevTools (F12) > **Application** (Firefox: **Storage**) > **Cookies** > `https://soundcloud.com`.
+3. Copy the values of `oauth_token` and `oauth_refresh_token` into the fields with the same names in the plugin settings, and click Save.
+4. **Close the private window without logging out.**
+
+Why a private window: the refresh token can only be used once. If your normal browser session keeps running, it renews with the same refresh token sooner or later, and one of the two (browser or Volumio) loses the login. Logging out ends the session, so Volumio loses it too.
+
+`oauth_refresh_token` cannot be read by JavaScript on the page, which is why it has to be copied from DevTools.
+
+Optional, for "Add to play history": in DevTools > **Network**, reload the page, click the first request (`soundcloud.com`), and copy the whole value of the **Cookie** request header into the Cookie field. If the two token fields are empty, they are filled from it.
+
+If SoundCloud rejects the refresh token (for example after logging out everywhere or changing your password), Volumio shows an error toast; repeat the steps above.
+
 ### Changelog
 
-2.1.1
-- Renew the access token automatically. Since SoundCloud's new login flow, `oauth_token` is a JWT that expires within a day. Add a `Refresh Token` setting (value of the `oauth_refresh_token` cookie); in Cookie mode it is read from the cookie. The plugin refreshes the token shortly before it expires and stores the rotated (single-use) refresh token.
+2.2.0
+- Sign-in adapted to SoundCloud's current login: `oauth_token` is now a JWT that expires within a day, renewed with the single-use `oauth_refresh_token`. The plugin now renews the token by itself shortly before it expires and stores the rotated refresh token.
+- Settings: the Access Token / Cookie choice is replaced by two fields named after the cookies (`oauth_token`, `oauth_refresh_token`) and an optional Cookie field, only needed for "Add to play history". A whole Cookie header can be pasted instead; the tokens are taken from it.
+- Existing 2.1.0 configs are converted automatically.
 
 2.1.0
 - Use `vlc` and `mpv` for playback + remove `longStreamFormat` config option. Primary streams are now HLS+AAC which play fine (with seeking) even for lengthy ones.

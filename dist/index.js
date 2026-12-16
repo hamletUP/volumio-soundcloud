@@ -29,6 +29,7 @@ const locales_json_1 = __importDefault(require("./assets/locales.json"));
 const model_1 = __importDefault(require("./lib/model"));
 const UIConfigHelper_1 = __importDefault(require("./lib/config/UIConfigHelper"));
 const TokenRefresher_1 = __importDefault(require("./lib/util/TokenRefresher"));
+const Credentials_1 = require("./lib/util/Credentials");
 class ControllerSoundCloud {
     constructor(context) {
         _ControllerSoundCloud_instances.add(this);
@@ -64,52 +65,45 @@ class ControllerSoundCloud {
             SoundCloudContext_1.default.toast('error', SoundCloudContext_1.default.getI18n('SOUNDCLOUD_SETTINGS_ERR_COMBINED_SEARCH_RESULTS'));
             return;
         }
-        const oldCredentialsType = SoundCloudContext_1.default.getConfigValue('credentialsType');
-        const newCredentialsType = data['credentialsType'].value;
-        const oldAccessToken = SoundCloudContext_1.default.getConfigValue('accessToken');
-        const newAccessToken = data['accessToken'].trim();
-        const oldRefreshToken = SoundCloudContext_1.default.getConfigValue('refreshToken');
-        const newRefreshToken = (data['refreshToken'] || '').trim();
-        const oldCookie = SoundCloudContext_1.default.getConfigValue('cookie');
-        const newCookie = data['cookie'].trim();
+        const oldCredentials = {
+            accessToken: SoundCloudContext_1.default.getConfigValue('accessToken'),
+            refreshToken: SoundCloudContext_1.default.getConfigValue('refreshToken'),
+            cookie: SoundCloudContext_1.default.getConfigValue('cookie')
+        };
+        const newCredentials = (0, Credentials_1.normalizeCredentials)({
+            accessToken: data['accessToken'] || '',
+            refreshToken: data['refreshToken'] || '',
+            cookie: data['cookie'] || ''
+        });
+        const accessTokenChanged = oldCredentials.accessToken !== newCredentials.accessToken;
+        const credentialsChanged = accessTokenChanged ||
+            oldCredentials.refreshToken !== newCredentials.refreshToken ||
+            oldCredentials.cookie !== newCredentials.cookie;
         const oldLocale = SoundCloudContext_1.default.getConfigValue('locale');
         const newLocale = data['locale'].value;
-        const credentialsTypeChanged = oldCredentialsType !== newCredentialsType;
-        const accessTokenChanged = oldAccessToken !== newAccessToken;
-        const refreshTokenChanged = oldRefreshToken !== newRefreshToken;
-        const cookieChanged = oldCookie !== newCookie;
         const localeChanged = oldLocale !== newLocale;
-        SoundCloudContext_1.default.setConfigValue('credentialsType', newCredentialsType);
-        SoundCloudContext_1.default.setConfigValue('accessToken', newAccessToken);
-        SoundCloudContext_1.default.setConfigValue('refreshToken', newRefreshToken);
-        SoundCloudContext_1.default.setConfigValue('cookie', newCookie);
+        SoundCloudContext_1.default.setConfigValue('accessToken', newCredentials.accessToken);
+        SoundCloudContext_1.default.setConfigValue('refreshToken', newCredentials.refreshToken);
+        SoundCloudContext_1.default.setConfigValue('cookie', newCredentials.cookie);
         SoundCloudContext_1.default.setConfigValue('locale', newLocale);
         SoundCloudContext_1.default.setConfigValue('itemsPerPage', itemsPerPage);
         SoundCloudContext_1.default.setConfigValue('itemsPerSection', itemsPerSection);
         SoundCloudContext_1.default.setConfigValue('combinedSearchResults', combinedSearchResults);
         SoundCloudContext_1.default.setConfigValue('loadFullPlaylistAlbum', !!data['loadFullPlaylistAlbum']);
-        if (credentialsTypeChanged ||
-            (oldCredentialsType === 'accessToken' && accessTokenChanged) ||
-            (oldCredentialsType === 'cookie' && cookieChanged) ||
-            localeChanged) {
+        if (accessTokenChanged || localeChanged) {
             SoundCloudContext_1.default.getCache().clear();
         }
         if (localeChanged) {
             model_1.default.setLocale(newLocale);
         }
-        if (newCredentialsType === 'accessToken' && (credentialsTypeChanged || accessTokenChanged)) {
-            model_1.default.setAccessToken(newAccessToken);
-            SoundCloudContext_1.default.refreshUIConfig();
-        }
-        else if (newCredentialsType === 'cookie' && (credentialsTypeChanged || cookieChanged)) {
-            model_1.default.setCookie(newCookie);
-            SoundCloudContext_1.default.refreshUIConfig();
-        }
-        if (credentialsTypeChanged ||
-            (newCredentialsType === 'accessToken' && (accessTokenChanged || refreshTokenChanged)) ||
-            (newCredentialsType === 'cookie' && cookieChanged)) {
+        if (credentialsChanged) {
             SoundCloudContext_1.default.saveConfig();
+            (0, Credentials_1.applyCredentials)();
             TokenRefresher_1.default.start();
+            SoundCloudContext_1.default.refreshUIConfig();
+            if (newCredentials.accessToken && !newCredentials.refreshToken) {
+                SoundCloudContext_1.default.toast('warning', SoundCloudContext_1.default.getI18n('SOUNDCLOUD_WARN_NO_REFRESH_TOKEN'));
+            }
         }
         SoundCloudContext_1.default.toast('success', SoundCloudContext_1.default.getI18n('SOUNDCLOUD_SETTINGS_SAVED'));
     }
@@ -154,23 +148,8 @@ class ControllerSoundCloud {
         __classPrivateFieldSet(this, _ControllerSoundCloud_browseController, new BrowseController_1.default(), "f");
         __classPrivateFieldSet(this, _ControllerSoundCloud_searchController, new SearchController_1.default(), "f");
         __classPrivateFieldSet(this, _ControllerSoundCloud_playController, new PlayController_1.default(), "f");
-        const credentialsType = SoundCloudContext_1.default.getConfigValue('credentialsType');
-        switch (credentialsType) {
-            case 'accessToken': {
-                const accessToken = SoundCloudContext_1.default.getConfigValue('accessToken');
-                if (accessToken) {
-                    model_1.default.setAccessToken(accessToken);
-                }
-                break;
-            }
-            case 'cookie': {
-                const cookie = SoundCloudContext_1.default.getConfigValue('cookie');
-                if (cookie) {
-                    model_1.default.setCookie(cookie);
-                }
-                break;
-            }
-        }
+        (0, Credentials_1.migrateLegacyConfig)();
+        (0, Credentials_1.applyCredentials)();
         model_1.default.setLocale(SoundCloudContext_1.default.getConfigValue('locale'));
         TokenRefresher_1.default.start();
         __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_addToBrowseSources).call(this);
@@ -296,13 +275,8 @@ _ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = ne
     const cacheUIConf = uiconf.section_cache;
     // General
     const localeOptions = __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_configGetLocaleOptions).call(this);
-    const credentialsType = SoundCloudContext_1.default.getConfigValue('credentialsType');
     const accessToken = SoundCloudContext_1.default.getConfigValue('accessToken');
     const cookie = SoundCloudContext_1.default.getConfigValue('cookie');
-    generalUIConf.content.credentialsType.value = {
-        value: credentialsType,
-        label: credentialsType === 'accessToken' ? SoundCloudContext_1.default.getI18n('SOUNDCLOUD_ACCESS_TOKEN') : SoundCloudContext_1.default.getI18n('SOUNDCLOUD_COOKIE')
-    };
     generalUIConf.content.accessToken.value = accessToken;
     generalUIConf.content.refreshToken.value = SoundCloudContext_1.default.getConfigValue('refreshToken');
     generalUIConf.content.cookie.value = cookie;
@@ -315,7 +289,7 @@ _ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = ne
     // Playback
     playbackConf.content.skipPreviewTracks.value = SoundCloudContext_1.default.getConfigValue('skipPreviewTracks');
     playbackConf.content.addPlayedToHistory.value = SoundCloudContext_1.default.getConfigValue('addPlayedToHistory');
-    playbackConf.content.addPlayedToHistory.hidden = credentialsType === 'accessToken' || !cookie;
+    playbackConf.content.addPlayedToHistory.hidden = !accessToken || !cookie;
     // Soundcloud-testing
     playbackConf.content.logTranscodings.value = SoundCloudContext_1.default.getConfigValue('logTranscodings');
     // Cache

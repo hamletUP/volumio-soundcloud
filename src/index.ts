@@ -15,6 +15,7 @@ import locales from './assets/locales.json';
 import Model from './lib/model';
 import UIConfigHelper from './lib/config/UIConfigHelper';
 import TokenRefresher from './lib/util/TokenRefresher';
+import { applyCredentials, migrateLegacyConfig, normalizeCredentials } from './lib/util/Credentials';
 
 interface GotoParams extends QueueItem {
   type: 'album' | 'artist';
@@ -56,13 +57,8 @@ class ControllerSoundCloud {
 
     // General
     const localeOptions = this.#configGetLocaleOptions();
-    const credentialsType = sc.getConfigValue('credentialsType');
     const accessToken = sc.getConfigValue('accessToken');
     const cookie = sc.getConfigValue('cookie');
-    generalUIConf.content.credentialsType.value = {
-      value: credentialsType,
-      label: credentialsType === 'accessToken' ? sc.getI18n('SOUNDCLOUD_ACCESS_TOKEN') : sc.getI18n('SOUNDCLOUD_COOKIE')
-    };
     generalUIConf.content.accessToken.value = accessToken;
     generalUIConf.content.refreshToken.value = sc.getConfigValue('refreshToken');
     generalUIConf.content.cookie.value = cookie;
@@ -76,7 +72,7 @@ class ControllerSoundCloud {
     // Playback
     playbackConf.content.skipPreviewTracks.value = sc.getConfigValue('skipPreviewTracks');
     playbackConf.content.addPlayedToHistory.value = sc.getConfigValue('addPlayedToHistory');
-    playbackConf.content.addPlayedToHistory.hidden = credentialsType === 'accessToken' || !cookie;
+    playbackConf.content.addPlayedToHistory.hidden = !accessToken || !cookie;
     // Soundcloud-testing
     playbackConf.content.logTranscodings.value = sc.getConfigValue('logTranscodings');
 
@@ -110,37 +106,34 @@ class ControllerSoundCloud {
       return;
     }
 
-    const oldCredentialsType = sc.getConfigValue('credentialsType');
-    const newCredentialsType = data['credentialsType'].value;
-    const oldAccessToken = sc.getConfigValue('accessToken');
-    const newAccessToken = data['accessToken'].trim();
-    const oldRefreshToken = sc.getConfigValue('refreshToken');
-    const newRefreshToken = (data['refreshToken'] || '').trim();
-    const oldCookie = sc.getConfigValue('cookie');
-    const newCookie = data['cookie'].trim();
+    const oldCredentials = {
+      accessToken: sc.getConfigValue('accessToken'),
+      refreshToken: sc.getConfigValue('refreshToken'),
+      cookie: sc.getConfigValue('cookie')
+    };
+    const newCredentials = normalizeCredentials({
+      accessToken: data['accessToken'] || '',
+      refreshToken: data['refreshToken'] || '',
+      cookie: data['cookie'] || ''
+    });
+    const accessTokenChanged = oldCredentials.accessToken !== newCredentials.accessToken;
+    const credentialsChanged = accessTokenChanged ||
+      oldCredentials.refreshToken !== newCredentials.refreshToken ||
+      oldCredentials.cookie !== newCredentials.cookie;
     const oldLocale = sc.getConfigValue('locale');
     const newLocale = data['locale'].value;
-    const credentialsTypeChanged = oldCredentialsType !== newCredentialsType;
-    const accessTokenChanged = oldAccessToken !== newAccessToken;
-    const refreshTokenChanged = oldRefreshToken !== newRefreshToken;
-    const cookieChanged = oldCookie !== newCookie;
     const localeChanged = oldLocale !== newLocale;
 
-    sc.setConfigValue('credentialsType', newCredentialsType);
-    sc.setConfigValue('accessToken', newAccessToken);
-    sc.setConfigValue('refreshToken', newRefreshToken);
-    sc.setConfigValue('cookie', newCookie);
+    sc.setConfigValue('accessToken', newCredentials.accessToken);
+    sc.setConfigValue('refreshToken', newCredentials.refreshToken);
+    sc.setConfigValue('cookie', newCredentials.cookie);
     sc.setConfigValue('locale', newLocale);
     sc.setConfigValue('itemsPerPage', itemsPerPage);
     sc.setConfigValue('itemsPerSection', itemsPerSection);
     sc.setConfigValue('combinedSearchResults', combinedSearchResults);
     sc.setConfigValue('loadFullPlaylistAlbum', !!data['loadFullPlaylistAlbum']);
 
-    if (credentialsTypeChanged ||
-      (oldCredentialsType === 'accessToken' && accessTokenChanged) ||
-      (oldCredentialsType === 'cookie' && cookieChanged) ||
-      localeChanged
-    ) {
+    if (accessTokenChanged || localeChanged) {
       sc.getCache().clear();
     }
 
@@ -148,21 +141,14 @@ class ControllerSoundCloud {
       Model.setLocale(newLocale);
     }
 
-    if (newCredentialsType === 'accessToken' && (credentialsTypeChanged || accessTokenChanged)) {
-      Model.setAccessToken(newAccessToken);
-      sc.refreshUIConfig();
-    }
-    else if (newCredentialsType === 'cookie' && (credentialsTypeChanged || cookieChanged)) {
-      Model.setCookie(newCookie);
-      sc.refreshUIConfig();
-    }
-
-    if (credentialsTypeChanged ||
-      (newCredentialsType === 'accessToken' && (accessTokenChanged || refreshTokenChanged)) ||
-      (newCredentialsType === 'cookie' && cookieChanged)
-    ) {
+    if (credentialsChanged) {
       sc.saveConfig();
+      applyCredentials();
       TokenRefresher.start();
+      sc.refreshUIConfig();
+      if (newCredentials.accessToken && !newCredentials.refreshToken) {
+        sc.toast('warning', sc.getI18n('SOUNDCLOUD_WARN_NO_REFRESH_TOKEN'));
+      }
     }
 
     sc.toast('success', sc.getI18n('SOUNDCLOUD_SETTINGS_SAVED'));
@@ -238,23 +224,8 @@ class ControllerSoundCloud {
     this.#searchController = new SearchController();
     this.#playController = new PlayController();
 
-    const credentialsType = sc.getConfigValue('credentialsType');
-    switch (credentialsType) {
-      case 'accessToken': {
-        const accessToken = sc.getConfigValue('accessToken');
-        if (accessToken) {
-          Model.setAccessToken(accessToken);
-        }
-        break;
-      }
-      case 'cookie': {
-        const cookie = sc.getConfigValue('cookie');
-        if (cookie) {
-          Model.setCookie(cookie);
-        }
-        break;
-      }
-    }
+    migrateLegacyConfig();
+    applyCredentials();
 
     Model.setLocale(sc.getConfigValue('locale'));
 
