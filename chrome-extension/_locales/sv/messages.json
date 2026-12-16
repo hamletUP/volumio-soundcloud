@@ -72,10 +72,10 @@
     "message": "Skicka inloggningen till Volumio"
   },
   "handOver": {
-    "message": "Logga ut webbläsaren från SoundCloud efteråt (rekommenderas)"
+    "message": "Lämna över inloggningen (rekommenderas)"
   },
   "handOverHint": {
-    "message": "SoundClouds refresh-token kan bara användas en gång. Om webbläsaren och Volumio behöll samma inloggning skulle den ena loggas ut när den förnyas. Logga in på soundcloud.com igen efteråt – då skapas en separat inloggning."
+    "message": "Tar bort webbläsarens kopia av inloggningen efter att den skickats. SoundClouds refresh-token kan bara användas en gång, så webbläsaren och Volumio får inte dela den. soundcloud.com ger sedan själv webbläsaren en ny, separat inloggning, så du förblir normalt inloggad."
   },
   "send": {
     "message": "Skicka inloggning till Volumio"
@@ -90,16 +90,16 @@
     "message": "Obs: ingen refresh-token hittades, så inloggningen fungerar bara tills den går ut (inom ett dygn)."
   },
   "handedOver": {
-    "message": "Den här webbläsaren har loggats ut från SoundCloud."
+    "message": "Webbläsarens kopia togs bort; soundcloud.com ger webbläsaren en egen ny inloggning."
   },
   "howItWorks": {
     "message": "Hur fungerar det?"
   },
   "howItWorksText": {
-    "message": "SoundCloud sparar inloggningen i cookies: en access token som går ut inom ett dygn och en refresh-token som används för att få en ny. Refresh-token är HttpOnly, så bara ett tillägg kan läsa den. Tillägget skickar soundcloud.com-cookies till SoundCloud-pluginet i din Volumio (och ingen annanstans); pluginet plockar ut inloggningen och förnyar den automatiskt. Tillägget sparar inget utom Volumio-adressen."
+    "message": "SoundCloud sparar inloggningen i cookies: en access token som går ut inom ett dygn och en refresh-token som används för att få en ny. Refresh-token är HttpOnly, så bara ett tillägg kan läsa den. Tillägget skickar soundcloud.com-cookies till SoundCloud-pluginet i din Volumio (och ingen annanstans); pluginet plockar ut inloggningen och förnyar den automatiskt. Därefter tar tillägget bort webbläsarens kopia av de två token, och soundcloud.com skapar en ny inloggning för webbläsaren från sin egen session – så Volumio och webbläsaren har varsin. Tillägget sparar inget utom Volumio-adressen."
   },
   "scHandedOver": {
-    "message": "Utloggad här – inloggningen finns nu i Volumio. Logga in på soundcloud.com igen för att använda den i den här webbläsaren."
+    "message": "Överlämnad. Ladda om soundcloud.com – den loggar normalt in webbläsaren igen med en separat inloggning."
   },
   "scSignedInNoExpiry": {
     "message": "Inloggad på soundcloud.com."

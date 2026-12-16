@@ -21,7 +21,7 @@ Works the same in Edge and Brave. The extension stays installed after restarting
 3. Enter the Volumio address shown in the plugin settings (for example `http://volumio.local` or `http://192.168.1.50`) and click **Save**. Chrome asks once for permission to contact that address.
 4. Click **Send login to Volumio**.
 
-With **Sign this browser out of SoundCloud afterwards** checked (default), the extension removes the login cookies it handed over and reloads open SoundCloud tabs. SoundCloud's refresh token can only be used once, so the browser and Volumio must not keep the same login. Sign in on soundcloud.com again afterwards to get a separate login for the browser.
+With **Hand the login over** checked (default), the extension removes the browser's copy of the tokens it sent and reloads open SoundCloud tabs. SoundCloud's refresh token can only be used once, so the browser and Volumio must not keep the same login. soundcloud.com then signs the browser in again by itself with a new, separate login, so you normally stay signed in.
 
 ## Permissions
 

@@ -72,10 +72,10 @@
     "message": "Send the login to Volumio"
   },
   "handOver": {
-    "message": "Sign this browser out of SoundCloud afterwards (recommended)"
+    "message": "Hand the login over (recommended)"
   },
   "handOverHint": {
-    "message": "SoundCloud's refresh token can only be used once. If the browser and Volumio kept the same login, one of them would be signed out when it is renewed. Sign in on soundcloud.com again afterwards – that creates a separate login."
+    "message": "Removes this browser's copy of the login after sending it. SoundCloud's refresh token can only be used once, so the browser and Volumio must not share it. soundcloud.com then gives this browser a new, separate login by itself, so you normally stay signed in."
   },
   "send": {
     "message": "Send login to Volumio"
@@ -90,16 +90,16 @@
     "message": "Note: no refresh token was found, so the login only works until it expires (within a day)."
   },
   "handedOver": {
-    "message": "This browser has been signed out of SoundCloud."
+    "message": "The browser's copy was removed; soundcloud.com gives this browser its own new login."
   },
   "howItWorks": {
     "message": "How does this work?"
   },
   "howItWorksText": {
-    "message": "SoundCloud keeps the login in cookies: an access token that expires within a day and a refresh token used to get a new one. The refresh token is HttpOnly, so only an extension can read it. The extension sends the soundcloud.com cookies to the SoundCloud plugin on your Volumio (and nowhere else); the plugin picks out the login and renews it automatically. Nothing is stored in the extension except the Volumio address."
+    "message": "SoundCloud keeps the login in cookies: an access token that expires within a day and a refresh token used to get a new one. The refresh token is HttpOnly, so only an extension can read it. The extension sends the soundcloud.com cookies to the SoundCloud plugin on your Volumio (and nowhere else); the plugin picks out the login and renews it automatically. Afterwards the extension removes the browser's copy of the two tokens, and soundcloud.com creates a new login for the browser from its own session – so Volumio and the browser each have their own. Nothing is stored in the extension except the Volumio address."
   },
   "scHandedOver": {
-    "message": "Signed out here – the login is now in Volumio. Sign in on soundcloud.com again to use it in this browser."
+    "message": "Handed over. Reload soundcloud.com – it normally signs this browser in again with a separate login."
   },
   "scSignedInNoExpiry": {
     "message": "Signed in on soundcloud.com."

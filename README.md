@@ -46,7 +46,7 @@ The [`chrome-extension`](chrome-extension) folder contains a small extension tha
 3. Click the extension's icon, enter the Volumio address shown in the plugin settings and click **Save** (Chrome asks once for permission to contact that address).
 4. Click **Send login to Volumio**.
 
-By default the extension then removes the login from the browser and reloads open SoundCloud tabs. Reason: the refresh token can only be used once, so the browser and Volumio must not share the same login. Sign in on soundcloud.com again afterwards; that creates a separate login that does not affect Volumio.
+By default the extension then removes the browser's copy of the two tokens and reloads open SoundCloud tabs. Reason: the refresh token can only be used once, so the browser and Volumio must not share the same login. soundcloud.com then creates a new, separate login for the browser from its own session (`connect_session`), so you normally stay signed in, and Volumio and the browser each renew their own login (verified Dec 2026).
 
 The extension sends the soundcloud.com cookies to the plugin (`POST /api/v1/pluginEndpoint`, endpoint `soundcloud`) and nowhere else. The plugin recognizes the access token by its content (a JWT with `client_id` and `exp`) and the refresh token by name, falling back to other HttpOnly auth cookies, so a renamed cookie does not break it.
 
@@ -64,6 +64,9 @@ Optional, for "Add to play history": in DevTools > **Network**, reload the page,
 If SoundCloud rejects the refresh token (for example after logging out on all devices or changing your password), Volumio shows a notice; sign in again.
 
 ### Changelog
+
+2.3.4
+- Settings help: describe the hand-over correctly – the browser normally stays signed in with a new, separate login (verified: Volumio's refresh still works after the browser re-signs in). Chrome extension 1.0.3 uses the same wording.
 
 2.3.3
 - Renew logins whose `oauth_token` is not a JWT (SoundCloud still issues the older `2-…` tokens to some accounts; they expire too, but carry no expiry). The expiry is taken from the cookie (sent by the Chrome extension 1.0.2) or from the token endpoint's `expires_in`; if unknown, the plugin refreshes after a minute to learn it, and assumes 6 hours if the endpoint does not say.
