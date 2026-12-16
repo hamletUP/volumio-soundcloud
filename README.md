@@ -25,22 +25,43 @@ DRM-ed streams are not supported at all.
 
 Without signing in you can browse, search and play public content. Signing in gives access to your library, likes, feed and play history.
 
-SoundCloud's website keeps the login in two cookies: `oauth_token` (expires within a day) and `oauth_refresh_token` (used once to get a new `oauth_token`; a new refresh token comes with it). The plugin needs both, and then renews the login by itself.
+The plugin's settings page shows the current status (who is signed in, when the login is renewed next) and has step-by-step help behind the ⓘ icons.
+
+SoundCloud's website keeps the login in two cookies: `oauth_token` (a JWT that expires within a day) and `oauth_refresh_token` (HttpOnly; used once to get a new `oauth_token` together with a new refresh token). The plugin needs both, and then renews the login by itself shortly before it expires.
+
+#### With the Chrome extension (recommended)
+
+The [`chrome-extension`](chrome-extension) folder contains a small extension that hands the login over with one click. Only an extension can read `oauth_refresh_token`, since it is HttpOnly.
+
+1. Install it (no Chrome Web Store needed): download the `chrome-extension` folder, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder. Works the same in Edge and Brave.
+2. Sign in on soundcloud.com as usual.
+3. Click the extension's icon, enter the Volumio address shown in the plugin settings and click **Save** (Chrome asks once for permission to contact that address).
+4. Click **Send login to Volumio**.
+
+By default the extension then removes the login from the browser and reloads open SoundCloud tabs. Reason: the refresh token can only be used once, so the browser and Volumio must not share the same login. Sign in on soundcloud.com again afterwards; that creates a separate login that does not affect Volumio.
+
+The extension sends the soundcloud.com cookies to the plugin (`POST /api/v1/pluginEndpoint`, endpoint `soundcloud`) and nowhere else. The plugin recognizes the access token by its content (a JWT with `client_id` and `exp`) and the refresh token by name, falling back to other HttpOnly auth cookies, so a renamed cookie does not break it.
+
+#### Manually
 
 1. Open a **private/incognito window**, go to soundcloud.com and sign in.
 2. Open DevTools (F12) > **Application** (Firefox: **Storage**) > **Cookies** > `https://soundcloud.com`.
-3. Copy the values of `oauth_token` and `oauth_refresh_token` into the fields with the same names in the plugin settings, and click Save.
+3. Copy the values of `oauth_token` and `oauth_refresh_token` into the fields with the same names under **Sign in manually** in the plugin settings, and click **Save login**.
 4. **Close the private window without logging out.**
 
 Why a private window: the refresh token can only be used once. If your normal browser session keeps running, it renews with the same refresh token sooner or later, and one of the two (browser or Volumio) loses the login. Logging out ends the session, so Volumio loses it too.
 
-`oauth_refresh_token` cannot be read by JavaScript on the page, which is why it has to be copied from DevTools.
+Optional, for "Add to play history": in DevTools > **Network**, reload the page, click the first request (`soundcloud.com`), and copy the whole value of the **Cookie** request header into the **Cookie** field. The Chrome extension fills this in automatically.
 
-Optional, for "Add to play history": in DevTools > **Network**, reload the page, click the first request (`soundcloud.com`), and copy the whole value of the **Cookie** request header into the Cookie field. If the two token fields are empty, they are filled from it.
-
-If SoundCloud rejects the refresh token (for example after logging out everywhere or changing your password), Volumio shows an error toast; repeat the steps above.
+If SoundCloud rejects the refresh token (for example after logging out on all devices or changing your password), Volumio shows a notice; sign in again.
 
 ### Changelog
+
+2.3.0
+- Chrome extension (`chrome-extension` folder) that hands the soundcloud.com login over to Volumio with one click, including the HttpOnly refresh token.
+- REST endpoint `soundcloud` for the extension (`ping`, `setCredentials`).
+- Cookie names are no longer relied on for logins received from the extension: the access token is recognized as a SoundCloud JWT, refresh token candidates are tried in turn if the first is rejected.
+- Settings page: account status (who is signed in, next renewal, errors), "Renew login now" and "Sign out" buttons, sign-in sections for the extension and for manual sign-in with step-by-step help, the Volumio address to enter in the extension. Swedish translation of the new texts.
 
 2.2.0
 - Sign-in adapted to SoundCloud's current login: `oauth_token` is now a JWT that expires within a day, renewed with the single-use `oauth_refresh_token`. The plugin now renews the token by itself shortly before it expires and stores the rotated refresh token.

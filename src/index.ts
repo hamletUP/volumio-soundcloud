@@ -15,7 +15,11 @@ import locales from './assets/locales.json';
 import Model from './lib/model';
 import UIConfigHelper from './lib/config/UIConfigHelper';
 import TokenRefresher from './lib/util/TokenRefresher';
-import { applyCredentials, migrateLegacyConfig, normalizeCredentials } from './lib/util/Credentials';
+import { applyCredentials, type BrowserCookie, fetchAccountName, migrateLegacyConfig, normalizeCredentials, recognizeCookies, storeCredentials } from './lib/util/Credentials';
+import os from 'os';
+import fs from 'fs';
+
+const REST_ENDPOINT = 'soundcloud';
 
 interface GotoParams extends QueueItem {
   type: 'album' | 'artist';
@@ -51,17 +55,38 @@ class ControllerSoundCloud {
       `${__dirname}/UIConfig.json`)) ;
     const uiconf = UIConfigHelper.observe(_uiconf);
 
+    const accountUIConf = uiconf.section_account;
+    const extensionUIConf = uiconf.section_extension;
+    const manualUIConf = uiconf.section_manual;
     const generalUIConf = uiconf.section_general;
     const playbackConf = uiconf.section_playback;
     const cacheUIConf = uiconf.section_cache;
 
+    // Account status
+    const accessToken = sc.getConfigValue('accessToken');
+    const refreshToken = sc.getConfigValue('refreshToken');
+    const cookie = sc.getConfigValue('cookie');
+    if (accessToken && !sc.get('accountName')) {
+      await Promise.race([ fetchAccountName(), new Promise((resolve) => setTimeout(resolve, 3000)) ]);
+    }
+    accountUIConf.description = this.#getAccountStatusText(langCode);
+    accountUIConf.content.accountRefreshNow.hidden = !accessToken || !refreshToken;
+    accountUIConf.content.accountSignOut.hidden = !accessToken;
+
+    // Extension
+    const { address, ips } = this.#getVolumioAddresses();
+    extensionUIConf.content.extensionVolumioAddress.value = address;
+    extensionUIConf.content.extensionVolumioAddress.description = ips.length > 0 ?
+      sc.getI18n('SOUNDCLOUD_DESC_EXTENSION_ADDRESS', ips.map((ip) => `http://${ip}`).join(', '))
+      : sc.getI18n('SOUNDCLOUD_DESC_EXTENSION_ADDRESS_NO_IP');
+
+    // Manual sign-in
+    manualUIConf.content.accessToken.value = accessToken;
+    manualUIConf.content.refreshToken.value = refreshToken;
+    manualUIConf.content.cookie.value = cookie;
+
     // General
     const localeOptions = this.#configGetLocaleOptions();
-    const accessToken = sc.getConfigValue('accessToken');
-    const cookie = sc.getConfigValue('cookie');
-    generalUIConf.content.accessToken.value = accessToken;
-    generalUIConf.content.refreshToken.value = sc.getConfigValue('refreshToken');
-    generalUIConf.content.cookie.value = cookie;
     generalUIConf.content.locale.value = localeOptions.selected;
     generalUIConf.content.locale.options = localeOptions.options;
     generalUIConf.content.itemsPerPage.value = sc.getConfigValue('itemsPerPage');
@@ -89,6 +114,162 @@ class ControllerSoundCloud {
     return uiconf;
   }
 
+  #formatTime(ms: number, langCode?: string) {
+    const date = new Date(ms);
+    const sameDay = new Date().toDateString() === date.toDateString();
+    try {
+      return date.toLocaleString(langCode || undefined, sameDay ?
+        { hour: '2-digit', minute: '2-digit' } :
+        { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    }
+    catch {
+      return date.toISOString();
+    }
+  }
+
+  #getAccountStatusText(langCode?: string) {
+    const accessToken = sc.getConfigValue('accessToken');
+    if (!accessToken) {
+      return sc.getI18n('SOUNDCLOUD_STATUS_SIGNED_OUT');
+    }
+    const name = sc.get<string>('accountName') || sc.getI18n('SOUNDCLOUD_ACCOUNT_UNKNOWN');
+    const status = TokenRefresher.getStatus();
+    const hasRefreshToken = !!sc.getConfigValue('refreshToken');
+    if (status.error?.type === 'rejected') {
+      return sc.getI18n('SOUNDCLOUD_STATUS_REJECTED');
+    }
+    if (status.expiresAt === null) {
+      return sc.getI18n('SOUNDCLOUD_STATUS_OK_NO_EXPIRY', name);
+    }
+    if (!hasRefreshToken) {
+      return status.expiresAt < Date.now() ?
+        sc.getI18n('SOUNDCLOUD_STATUS_EXPIRED', this.#formatTime(status.expiresAt, langCode))
+        : sc.getI18n('SOUNDCLOUD_STATUS_NO_REFRESH', name, this.#formatTime(status.expiresAt, langCode));
+    }
+    if (status.error?.type === 'temporary') {
+      return sc.getI18n('SOUNDCLOUD_STATUS_TEMP_ERROR', name, status.error.message,
+        status.nextRefreshAt ? this.#formatTime(status.nextRefreshAt, langCode) : '-');
+    }
+    const next = status.nextRefreshAt || status.expiresAt;
+    return sc.getI18n('SOUNDCLOUD_STATUS_OK', name, this.#formatTime(next, langCode));
+  }
+
+  #getVolumioAddresses(): { address: string; ips: string[] } {
+    let ips: string[] = [];
+    try {
+      const cached = this.#commandRouter.getCachedIPAddresses?.();
+      const values = cached && typeof cached === 'object' ? Object.values(cached) : [];
+      ips = values.filter((v): v is string => typeof v === 'string' && /^\d+\.\d+\.\d+\.\d+$/.test(v) && v !== '127.0.0.1');
+    }
+    catch {
+      // Ignore
+    }
+    if (ips.length === 0) {
+      ips = Object.values(os.networkInterfaces()).flat()
+        .filter((i): i is os.NetworkInterfaceInfo => !!i && i.family === 'IPv4' && !i.internal)
+        .map((i) => i.address);
+    }
+    return { address: `http://${os.hostname()}.local`, ips: [ ...new Set(ips) ] };
+  }
+
+  #onCredentialsChanged(showToast = true) {
+    applyCredentials();
+    TokenRefresher.start();
+    void (async () => {
+      const accessToken = sc.getConfigValue('accessToken');
+      const name = accessToken ? await fetchAccountName() : null;
+      if (showToast && accessToken) {
+        if (name) {
+          sc.toast('success', sc.getI18n('SOUNDCLOUD_SIGNED_IN', name));
+        }
+        else {
+          sc.toast('warning', sc.getI18n('SOUNDCLOUD_ERR_TOKEN_INVALID'));
+        }
+        if (!sc.getConfigValue('refreshToken')) {
+          sc.toast('warning', sc.getI18n('SOUNDCLOUD_WARN_NO_REFRESH_TOKEN'));
+        }
+      }
+      sc.refreshUIConfig();
+    })();
+  }
+
+  configSaveCredentials(data: any) {
+    const creds = normalizeCredentials({
+      accessToken: data['accessToken'] || '',
+      refreshToken: data['refreshToken'] || '',
+      cookie: data['cookie'] || ''
+    });
+    storeCredentials(creds);
+    if (!creds.accessToken) {
+      sc.toast('success', sc.getI18n('SOUNDCLOUD_SIGNED_OUT'));
+    }
+    this.#onCredentialsChanged(!!creds.accessToken);
+  }
+
+  configRefreshNow() {
+    void TokenRefresher.refresh().then((ok) => {
+      sc.toast(ok ? 'success' : 'error', sc.getI18n(ok ? 'SOUNDCLOUD_REFRESHED' : 'SOUNDCLOUD_REFRESH_FAILED'));
+      sc.refreshUIConfig();
+    });
+  }
+
+  configSignOut() {
+    storeCredentials({ accessToken: '', refreshToken: '', cookie: '' });
+    this.#onCredentialsChanged(false);
+    sc.toast('success', sc.getI18n('SOUNDCLOUD_SIGNED_OUT'));
+  }
+
+  /**
+   * REST endpoint for the browser extension:
+   * POST /api/v1/pluginEndpoint { endpoint: 'soundcloud', data: { action, ... } }
+   * Returns a plain object (Volumio wraps it in { success, data }).
+   */
+  restEndpoint(data: any) {
+    const action = data?.action;
+    const version = (() => {
+      try {
+        return JSON.parse(fs.readFileSync(`${__dirname}/../package.json`, 'utf8')).version;
+      }
+      catch {
+        return null;
+      }
+    })();
+    if (action === 'ping') {
+      const status = TokenRefresher.getStatus();
+      return {
+        plugin: 'soundcloud',
+        version,
+        signedIn: !!sc.getConfigValue('accessToken'),
+        accountName: sc.get<string>('accountName') || null,
+        expiresAt: status.expiresAt,
+        canRenew: !!sc.getConfigValue('refreshToken')
+      };
+    }
+    if (action === 'setCredentials') {
+      const cookies: BrowserCookie[] = Array.isArray(data.cookies) ? data.cookies.slice(0, 200) : [];
+      const recognized = recognizeCookies(cookies);
+      if (!recognized) {
+        return { ok: false, error: sc.getI18n('SOUNDCLOUD_ERR_NO_TOKEN_FOUND', cookies.length) };
+      }
+      storeCredentials({
+        accessToken: recognized.accessToken,
+        refreshToken: recognized.refreshToken,
+        cookie: recognized.cookie
+      }, recognized.refreshTokenAlternatives.map((c) => c.value));
+      sc.getLogger().info(`[soundcloud] Credentials received from browser extension: access token from cookie "${recognized.accessTokenName}", ` +
+        `refresh token from "${recognized.refreshTokenName || '-'}"` +
+        (recognized.refreshTokenAlternatives.length ? `, alternatives: ${recognized.refreshTokenAlternatives.map((c) => c.name).join(', ')}` : ''));
+      this.#onCredentialsChanged(true);
+      return {
+        ok: true,
+        // Cookie names the extension should remove from the browser to hand the login over.
+        used: [ recognized.accessTokenName, recognized.refreshTokenName, ...recognized.refreshTokenAlternatives.map((c) => c.name) ].filter(Boolean),
+        canRenew: !!recognized.refreshToken
+      };
+    }
+    return { ok: false, error: `Unknown action: ${action}` };
+  }
+
   configSaveGeneralSettings(data: any) {
     const itemsPerPage = parseInt(data['itemsPerPage'], 10);
     const itemsPerSection = parseInt(data['itemsPerSection'], 10);
@@ -106,49 +287,22 @@ class ControllerSoundCloud {
       return;
     }
 
-    const oldCredentials = {
-      accessToken: sc.getConfigValue('accessToken'),
-      refreshToken: sc.getConfigValue('refreshToken'),
-      cookie: sc.getConfigValue('cookie')
-    };
-    const newCredentials = normalizeCredentials({
-      accessToken: data['accessToken'] || '',
-      refreshToken: data['refreshToken'] || '',
-      cookie: data['cookie'] || ''
-    });
-    const accessTokenChanged = oldCredentials.accessToken !== newCredentials.accessToken;
-    const credentialsChanged = accessTokenChanged ||
-      oldCredentials.refreshToken !== newCredentials.refreshToken ||
-      oldCredentials.cookie !== newCredentials.cookie;
     const oldLocale = sc.getConfigValue('locale');
     const newLocale = data['locale'].value;
     const localeChanged = oldLocale !== newLocale;
 
-    sc.setConfigValue('accessToken', newCredentials.accessToken);
-    sc.setConfigValue('refreshToken', newCredentials.refreshToken);
-    sc.setConfigValue('cookie', newCredentials.cookie);
     sc.setConfigValue('locale', newLocale);
     sc.setConfigValue('itemsPerPage', itemsPerPage);
     sc.setConfigValue('itemsPerSection', itemsPerSection);
     sc.setConfigValue('combinedSearchResults', combinedSearchResults);
     sc.setConfigValue('loadFullPlaylistAlbum', !!data['loadFullPlaylistAlbum']);
 
-    if (accessTokenChanged || localeChanged) {
+    if (localeChanged) {
       sc.getCache().clear();
     }
 
     if (localeChanged) {
       Model.setLocale(newLocale);
-    }
-
-    if (credentialsChanged) {
-      sc.saveConfig();
-      applyCredentials();
-      TokenRefresher.start();
-      sc.refreshUIConfig();
-      if (newCredentials.accessToken && !newCredentials.refreshToken) {
-        sc.toast('warning', sc.getI18n('SOUNDCLOUD_WARN_NO_REFRESH_TOKEN'));
-      }
     }
 
     sc.toast('success', sc.getI18n('SOUNDCLOUD_SETTINGS_SAVED'));
@@ -230,6 +384,14 @@ class ControllerSoundCloud {
     Model.setLocale(sc.getConfigValue('locale'));
 
     TokenRefresher.start();
+    void fetchAccountName();
+
+    this.#commandRouter.addPluginRestEndpoint?.({
+      endpoint: REST_ENDPOINT,
+      type: 'music_service',
+      name: 'soundcloud',
+      method: 'restEndpoint'
+    });
 
     this.#addToBrowseSources();
 
@@ -238,6 +400,7 @@ class ControllerSoundCloud {
 
   onStop() {
     TokenRefresher.stop();
+    this.#commandRouter.removePluginRestEndpoint?.({ endpoint: REST_ENDPOINT });
     this.#commandRouter.volumioRemoveToBrowseSources('SoundCloud');
 
     return jsPromiseToKew((async ()=> {

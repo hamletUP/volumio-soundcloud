@@ -1,0 +1,104 @@
+{
+  "extName": {
+    "message": "SoundCloud → Volumio"
+  },
+  "extDescription": {
+    "message": "Hands your soundcloud.com login over to the SoundCloud plugin on your Volumio player."
+  },
+  "stepSoundCloud": {
+    "message": "Sign in on soundcloud.com"
+  },
+  "openSoundCloud": {
+    "message": "Open soundcloud.com and sign in"
+  },
+  "scSignedIn": {
+    "message": "Signed in on soundcloud.com (login valid until $1)."
+  },
+  "scSignedOut": {
+    "message": "Not signed in on soundcloud.com in this browser. Sign in there first, then open this window again."
+  },
+  "stepVolumio": {
+    "message": "Volumio"
+  },
+  "volumioAddress": {
+    "message": "Volumio address"
+  },
+  "saveAndTest": {
+    "message": "Save"
+  },
+  "volumioAddressHint": {
+    "message": "Shown in the SoundCloud plugin's settings under \"Sign in with the Chrome extension\". Chrome asks once for permission to contact this address."
+  },
+  "enterAddress": {
+    "message": "Enter Volumio's address and click Save."
+  },
+  "needPermission": {
+    "message": "Click Save to give the extension access to this address."
+  },
+  "invalidAddress": {
+    "message": "That does not look like an address. Example: http://volumio.local or http://192.168.1.50"
+  },
+  "permissionDenied": {
+    "message": "Without access to this address the extension cannot reach Volumio."
+  },
+  "connecting": {
+    "message": "Connecting…"
+  },
+  "volumioConnected": {
+    "message": "Connected to the SoundCloud plugin $1."
+  },
+  "volumioSignedIn": {
+    "message": "Volumio is signed in."
+  },
+  "volumioSignedInAs": {
+    "message": "Volumio is signed in as $1."
+  },
+  "volumioSignedOut": {
+    "message": "Volumio is not signed in yet."
+  },
+  "errUnreachable": {
+    "message": "Could not reach $1. Check the address, that Volumio is on, and that this computer is on the same network. Try the IP address if the .local name does not work."
+  },
+  "errNoPlugin": {
+    "message": "Volumio answered, but the SoundCloud plugin did not. Make sure version 2.3.0 or later is installed and enabled."
+  },
+  "errNotVolumio": {
+    "message": "Something answered at this address, but it does not seem to be Volumio."
+  },
+  "errGeneric": {
+    "message": "Something went wrong: $1"
+  },
+  "stepSend": {
+    "message": "Send the login to Volumio"
+  },
+  "handOver": {
+    "message": "Sign this browser out of SoundCloud afterwards (recommended)"
+  },
+  "handOverHint": {
+    "message": "SoundCloud's refresh token can only be used once. If the browser and Volumio kept the same login, one of them would be signed out when it is renewed. Sign in on soundcloud.com again afterwards – that creates a separate login."
+  },
+  "send": {
+    "message": "Send login to Volumio"
+  },
+  "sending": {
+    "message": "Sending…"
+  },
+  "sent": {
+    "message": "Done – Volumio has the login and renews it by itself."
+  },
+  "sentNoRefresh": {
+    "message": "Note: no refresh token was found, so the login only works until it expires (within a day)."
+  },
+  "handedOver": {
+    "message": "This browser has been signed out of SoundCloud."
+  },
+  "howItWorks": {
+    "message": "How does this work?"
+  },
+  "howItWorksText": {
+    "message": "SoundCloud keeps the login in cookies: an access token that expires within a day and a refresh token used to get a new one. The refresh token is HttpOnly, so only an extension can read it. The extension sends the soundcloud.com cookies to the SoundCloud plugin on your Volumio (and nowhere else); the plugin picks out the login and renews it automatically. Nothing is stored in the extension except the Volumio address."
+  },
+  "scHandedOver": {
+    "message": "Signed out here – the login is now in Volumio. Sign in on soundcloud.com again to use it in this browser."
+  }
+}

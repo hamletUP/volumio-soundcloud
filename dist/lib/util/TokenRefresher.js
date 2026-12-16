@@ -1,31 +1,30 @@
 "use strict";
+var __classPrivateFieldGet = (this && this.__classPrivateFieldGet) || function (receiver, state, kind, f) {
+    if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a getter");
+    if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
+    return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
+};
 var __classPrivateFieldSet = (this && this.__classPrivateFieldSet) || function (receiver, state, value, kind, f) {
     if (kind === "m") throw new TypeError("Private method is not writable");
     if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a setter");
     if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot write private member to an object whose class did not declare it");
     return (kind === "a" ? f.call(receiver, value) : f ? f.value = value : state.set(receiver, value)), value;
 };
-var __classPrivateFieldGet = (this && this.__classPrivateFieldGet) || function (receiver, state, kind, f) {
-    if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a getter");
-    if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
-    return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
-var _a, _TokenRefresher_timer, _TokenRefresher_failures, _TokenRefresher_running, _TokenRefresher_generation, _TokenRefresher_clearTimer, _TokenRefresher_getCredentials, _TokenRefresher_schedule, _TokenRefresher_doRefresh, _TokenRefresher_store;
+var _a, _TokenRefresher_timer, _TokenRefresher_failures, _TokenRefresher_running, _TokenRefresher_generation, _TokenRefresher_status, _TokenRefresher_clearTimer, _TokenRefresher_schedule, _TokenRefresher_doRefresh;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getJWTClaims = getJWTClaims;
 const SoundCloudContext_1 = __importDefault(require("../SoundCloudContext"));
-const Credentials_1 = require("./Credentials");
 const soundcloud_fetch_1 = __importDefault(require("soundcloud-fetch"));
+const Credentials_1 = require("./Credentials");
 /**
  * Keeps the SoundCloud access token valid.
  *
  * Since SoundCloud's new login flow, the web player's `oauth_token` is a JWT
- * that expires within about a day. The web player renews it with the
- * `oauth_refresh_token` cookie against the token endpoint below. This class
- * does the same, so the user only has to paste their credentials once.
+ * that expires within about a day. SoundCloud's own server renews it with the
+ * `oauth_refresh_token` cookie against the token endpoint below; this class
+ * does the same, so the user only has to sign in once.
  *
  * Refresh tokens are single use: every refresh returns a new one, which is
  * written to the plugin config before anything else.
@@ -40,23 +39,19 @@ const RETRY_DELAY_MAX = 900;
 const MAX_WAIT = 12 * 3600;
 class RefreshRejectedError extends Error {
 }
-function getJWTClaims(token) {
-    const parts = token.trim().replace(/^OAuth\s+/i, '').split('.');
-    if (parts.length !== 3) {
-        return {};
-    }
-    try {
-        const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-        return claims && typeof claims === 'object' ? claims : {};
-    }
-    catch {
-        return {};
-    }
-}
 class TokenRefresher {
+    static getStatus() {
+        const exp = (0, Credentials_1.getJWTClaims)(SoundCloudContext_1.default.getConfigValue('accessToken')).exp;
+        return {
+            ...__classPrivateFieldGet(this, _a, "f", _TokenRefresher_status),
+            expiresAt: typeof exp === 'number' ? exp * 1000 : null
+        };
+    }
+    /** (Re)starts with the current config; call after credentials changed. */
     static start() {
         this.stop();
         __classPrivateFieldSet(this, _a, 0, "f", _TokenRefresher_failures);
+        __classPrivateFieldSet(this, _a, { expiresAt: null, nextRefreshAt: null, lastRefreshAt: __classPrivateFieldGet(this, _a, "f", _TokenRefresher_status).lastRefreshAt, error: null }, "f", _TokenRefresher_status);
         __classPrivateFieldGet(this, _a, "m", _TokenRefresher_schedule).call(this);
     }
     static stop() {
@@ -64,6 +59,7 @@ class TokenRefresher {
         __classPrivateFieldSet(this, _a, (_b = __classPrivateFieldGet(this, _a, "f", _TokenRefresher_generation), _b++, _b), "f", _TokenRefresher_generation);
         __classPrivateFieldGet(this, _a, "m", _TokenRefresher_clearTimer).call(this);
     }
+    /** Refreshes now. Resolves true on success. */
     static refresh() {
         if (!__classPrivateFieldGet(this, _a, "f", _TokenRefresher_running)) {
             __classPrivateFieldSet(this, _a, __classPrivateFieldGet(this, _a, "m", _TokenRefresher_doRefresh).call(this).finally(() => {
@@ -78,20 +74,17 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
         clearTimeout(__classPrivateFieldGet(this, _a, "f", _TokenRefresher_timer));
         __classPrivateFieldSet(this, _a, null, "f", _TokenRefresher_timer);
     }
-}, _TokenRefresher_getCredentials = function _TokenRefresher_getCredentials() {
-    return {
-        accessToken: SoundCloudContext_1.default.getConfigValue('accessToken'),
-        refreshToken: SoundCloudContext_1.default.getConfigValue('refreshToken')
-    };
+    __classPrivateFieldGet(this, _a, "f", _TokenRefresher_status).nextRefreshAt = null;
 }, _TokenRefresher_schedule = function _TokenRefresher_schedule(delaySec) {
     __classPrivateFieldGet(this, _a, "m", _TokenRefresher_clearTimer).call(this);
-    const creds = __classPrivateFieldGet(this, _a, "m", _TokenRefresher_getCredentials).call(this);
-    if (!creds.accessToken || !creds.refreshToken) {
+    const accessToken = SoundCloudContext_1.default.getConfigValue('accessToken');
+    const refreshToken = SoundCloudContext_1.default.getConfigValue('refreshToken');
+    if (!accessToken || !refreshToken) {
         SoundCloudContext_1.default.getLogger().info('[soundcloud] No refresh token configured - access token will not be renewed automatically.');
         return;
     }
     if (delaySec === undefined) {
-        const exp = getJWTClaims(creds.accessToken).exp;
+        const exp = (0, Credentials_1.getJWTClaims)(accessToken).exp;
         if (typeof exp !== 'number') {
             SoundCloudContext_1.default.getLogger().info('[soundcloud] Access token has no expiry - not scheduling a refresh.');
             return;
@@ -101,6 +94,7 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
     }
     const generation = __classPrivateFieldGet(this, _a, "f", _TokenRefresher_generation);
     const wait = Math.min(delaySec, MAX_WAIT);
+    __classPrivateFieldGet(this, _a, "f", _TokenRefresher_status).nextRefreshAt = Date.now() + delaySec * 1000;
     __classPrivateFieldSet(this, _a, setTimeout(() => {
         __classPrivateFieldSet(this, _a, null, "f", _TokenRefresher_timer);
         if (generation !== __classPrivateFieldGet(this, _a, "f", _TokenRefresher_generation)) {
@@ -116,12 +110,13 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
 }, _TokenRefresher_doRefresh = async function _TokenRefresher_doRefresh() {
     var _b;
     const generation = __classPrivateFieldGet(this, _a, "f", _TokenRefresher_generation);
-    const creds = __classPrivateFieldGet(this, _a, "m", _TokenRefresher_getCredentials).call(this);
-    if (!creds.refreshToken) {
-        return;
+    const accessToken = SoundCloudContext_1.default.getConfigValue('accessToken');
+    const refreshToken = SoundCloudContext_1.default.getConfigValue('refreshToken');
+    if (!refreshToken) {
+        return false;
     }
     try {
-        const clientId = getJWTClaims(creds.accessToken).client_id || await soundcloud_fetch_1.default.generateClientId();
+        const clientId = (0, Credentials_1.getJWTClaims)(accessToken).client_id || await soundcloud_fetch_1.default.generateClientId();
         const response = await fetch(TOKEN_URL, {
             method: 'POST',
             headers: {
@@ -131,7 +126,7 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
             body: new URLSearchParams({
                 client_id: clientId,
                 grant_type: 'refresh_token',
-                refresh_token: creds.refreshToken
+                refresh_token: refreshToken
             }).toString(),
             signal: AbortSignal.timeout(30000)
         });
@@ -147,39 +142,58 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
         }
         if (generation !== __classPrivateFieldGet(this, _a, "f", _TokenRefresher_generation)) {
             // Credentials were changed by the user while we were refreshing.
-            return;
+            return false;
         }
-        const newRefreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : creds.refreshToken;
-        __classPrivateFieldGet(this, _a, "m", _TokenRefresher_store).call(this, data.access_token, newRefreshToken);
+        const newRefreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : refreshToken;
+        // Refresh token first: the old one is already spent.
+        SoundCloudContext_1.default.setConfigValue('refreshToken', newRefreshToken);
+        SoundCloudContext_1.default.setConfigValue('accessToken', data.access_token);
+        SoundCloudContext_1.default.setConfigValue('refreshTokenAlternatives', []);
+        SoundCloudContext_1.default.saveConfig();
+        (0, Credentials_1.applyCredentials)();
         __classPrivateFieldSet(this, _a, 0, "f", _TokenRefresher_failures);
+        __classPrivateFieldGet(this, _a, "f", _TokenRefresher_status).error = null;
+        __classPrivateFieldGet(this, _a, "f", _TokenRefresher_status).lastRefreshAt = Date.now();
         SoundCloudContext_1.default.getLogger().info('[soundcloud] Access token refreshed.');
         __classPrivateFieldGet(this, _a, "m", _TokenRefresher_schedule).call(this);
+        if (!SoundCloudContext_1.default.get('accountName')) {
+            void (0, Credentials_1.fetchAccountName)();
+        }
+        return true;
     }
     catch (error) {
         if (generation !== __classPrivateFieldGet(this, _a, "f", _TokenRefresher_generation)) {
-            return;
+            return false;
         }
         if (error instanceof RefreshRejectedError) {
-            SoundCloudContext_1.default.getLogger().error(`[soundcloud] ${error.message}. Enter new credentials in the plugin settings.`);
+            const alternatives = SoundCloudContext_1.default.getConfigValue('refreshTokenAlternatives');
+            if (alternatives.length > 0) {
+                // Cookie names were not the expected ones: try the next candidate.
+                SoundCloudContext_1.default.getLogger().warn(`[soundcloud] ${error.message}; trying the next of ${alternatives.length} other refresh token candidate(s).`);
+                SoundCloudContext_1.default.setConfigValue('refreshToken', alternatives[0]);
+                SoundCloudContext_1.default.setConfigValue('refreshTokenAlternatives', alternatives.slice(1));
+                SoundCloudContext_1.default.saveConfig();
+                return __classPrivateFieldGet(this, _a, "m", _TokenRefresher_doRefresh).call(this);
+            }
+            SoundCloudContext_1.default.getLogger().error(`[soundcloud] ${error.message}. Sign in again in the plugin settings.`);
+            __classPrivateFieldGet(this, _a, "f", _TokenRefresher_status).error = { type: 'rejected', message: error.message };
             SoundCloudContext_1.default.toast('error', SoundCloudContext_1.default.getI18n('SOUNDCLOUD_ERR_REFRESH_REJECTED'));
-            return;
+            SoundCloudContext_1.default.refreshUIConfig();
+            return false;
         }
         const delay = Math.min(RETRY_DELAY_MIN * 2 ** __classPrivateFieldGet(this, _a, "f", _TokenRefresher_failures), RETRY_DELAY_MAX);
         __classPrivateFieldSet(this, _a, (_b = __classPrivateFieldGet(this, _a, "f", _TokenRefresher_failures), _b++, _b), "f", _TokenRefresher_failures);
+        __classPrivateFieldGet(this, _a, "f", _TokenRefresher_status).error = { type: 'temporary', message: error?.message || String(error) };
         SoundCloudContext_1.default.getLogger().warn(`[soundcloud] Refreshing access token failed, retrying in ${delay}s: ${error?.message || error}`);
         __classPrivateFieldGet(this, _a, "m", _TokenRefresher_schedule).call(this, delay);
+        return false;
     }
-}, _TokenRefresher_store = function _TokenRefresher_store(accessToken, refreshToken) {
-    // Refresh token first: the old one is already spent.
-    SoundCloudContext_1.default.setConfigValue('refreshToken', refreshToken);
-    SoundCloudContext_1.default.setConfigValue('accessToken', accessToken);
-    SoundCloudContext_1.default.saveConfig();
-    (0, Credentials_1.applyCredentials)();
 };
 _TokenRefresher_timer = { value: null };
 _TokenRefresher_failures = { value: 0 };
 _TokenRefresher_running = { value: null };
-// Bumped on every (re)start so stale timers and refreshes are ignored.
+// Bumped on every (re)start/stop so stale timers and refreshes are ignored.
 _TokenRefresher_generation = { value: 0 };
+_TokenRefresher_status = { value: { expiresAt: null, nextRefreshAt: null, lastRefreshAt: null, error: null } };
 exports.default = TokenRefresher;
 //# sourceMappingURL=TokenRefresher.js.map

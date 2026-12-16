@@ -5,6 +5,7 @@ exports.PLUGIN_CONFIG_SCHEMA = {
     credentialsType: { defaultValue: 'accessToken', json: false },
     accessToken: { defaultValue: '', json: false },
     refreshToken: { defaultValue: '', json: false },
+    refreshTokenAlternatives: { defaultValue: [], json: true },
     cookie: { defaultValue: '', json: false },
     locale: { defaultValue: 'en', json: false },
     itemsPerPage: { defaultValue: 47, json: false },

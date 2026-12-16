@@ -1,14 +1,14 @@
 import sc from '../SoundCloudContext';
-import { applyCredentials } from './Credentials';
 import SoundCloud from 'soundcloud-fetch';
+import { applyCredentials, fetchAccountName, getJWTClaims } from './Credentials';
 
 /**
  * Keeps the SoundCloud access token valid.
  *
  * Since SoundCloud's new login flow, the web player's `oauth_token` is a JWT
- * that expires within about a day. The web player renews it with the
- * `oauth_refresh_token` cookie against the token endpoint below. This class
- * does the same, so the user only has to paste their credentials once.
+ * that expires within about a day. SoundCloud's own server renews it with the
+ * `oauth_refresh_token` cookie against the token endpoint below; this class
+ * does the same, so the user only has to sign in once.
  *
  * Refresh tokens are single use: every refresh returns a new one, which is
  * written to the plugin config before anything else.
@@ -23,38 +23,41 @@ const RETRY_DELAY_MAX = 900;
 // Longest single wait; the schedule is re-evaluated after it.
 const MAX_WAIT = 12 * 3600;
 
-interface Credentials {
-  accessToken: string;
-  refreshToken: string;
-}
-
 class RefreshRejectedError extends Error {}
 
-export function getJWTClaims(token: string): Record<string, any> {
-  const parts = token.trim().replace(/^OAuth\s+/i, '').split('.');
-  if (parts.length !== 3) {
-    return {};
-  }
-  try {
-    const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    return claims && typeof claims === 'object' ? claims : {};
-  }
-  catch {
-    return {};
-  }
+export interface TokenStatus {
+  // When the current access token expires (ms), if known.
+  expiresAt: number | null;
+  // When the next automatic refresh is planned (ms), if any.
+  nextRefreshAt: number | null;
+  lastRefreshAt: number | null;
+  // 'rejected': SoundCloud refused the refresh token, user must sign in again.
+  // 'temporary': network/server error, will retry.
+  error: { type: 'rejected' | 'temporary'; message: string } | null;
 }
 
 export default class TokenRefresher {
 
   static #timer: NodeJS.Timeout | null = null;
   static #failures = 0;
-  static #running: Promise<void> | null = null;
-  // Bumped on every (re)start so stale timers and refreshes are ignored.
+  static #running: Promise<boolean> | null = null;
+  // Bumped on every (re)start/stop so stale timers and refreshes are ignored.
   static #generation = 0;
+  static #status: TokenStatus = { expiresAt: null, nextRefreshAt: null, lastRefreshAt: null, error: null };
 
+  static getStatus(): TokenStatus {
+    const exp = getJWTClaims(sc.getConfigValue('accessToken')).exp;
+    return {
+      ...this.#status,
+      expiresAt: typeof exp === 'number' ? exp * 1000 : null
+    };
+  }
+
+  /** (Re)starts with the current config; call after credentials changed. */
   static start() {
     this.stop();
     this.#failures = 0;
+    this.#status = { expiresAt: null, nextRefreshAt: null, lastRefreshAt: this.#status.lastRefreshAt, error: null };
     this.#schedule();
   }
 
@@ -68,24 +71,19 @@ export default class TokenRefresher {
       clearTimeout(this.#timer);
       this.#timer = null;
     }
-  }
-
-  static #getCredentials(): Credentials {
-    return {
-      accessToken: sc.getConfigValue('accessToken'),
-      refreshToken: sc.getConfigValue('refreshToken')
-    };
+    this.#status.nextRefreshAt = null;
   }
 
   static #schedule(delaySec?: number) {
     this.#clearTimer();
-    const creds = this.#getCredentials();
-    if (!creds.accessToken || !creds.refreshToken) {
+    const accessToken = sc.getConfigValue('accessToken');
+    const refreshToken = sc.getConfigValue('refreshToken');
+    if (!accessToken || !refreshToken) {
       sc.getLogger().info('[soundcloud] No refresh token configured - access token will not be renewed automatically.');
       return;
     }
     if (delaySec === undefined) {
-      const exp = getJWTClaims(creds.accessToken).exp;
+      const exp = getJWTClaims(accessToken).exp;
       if (typeof exp !== 'number') {
         sc.getLogger().info('[soundcloud] Access token has no expiry - not scheduling a refresh.');
         return;
@@ -95,6 +93,7 @@ export default class TokenRefresher {
     }
     const generation = this.#generation;
     const wait = Math.min(delaySec, MAX_WAIT);
+    this.#status.nextRefreshAt = Date.now() + delaySec * 1000;
     this.#timer = setTimeout(() => {
       this.#timer = null;
       if (generation !== this.#generation) {
@@ -109,7 +108,8 @@ export default class TokenRefresher {
     }, wait * 1000);
   }
 
-  static refresh(): Promise<void> {
+  /** Refreshes now. Resolves true on success. */
+  static refresh(): Promise<boolean> {
     if (!this.#running) {
       this.#running = this.#doRefresh().finally(() => {
         this.#running = null;
@@ -118,14 +118,15 @@ export default class TokenRefresher {
     return this.#running;
   }
 
-  static async #doRefresh() {
+  static async #doRefresh(): Promise<boolean> {
     const generation = this.#generation;
-    const creds = this.#getCredentials();
-    if (!creds.refreshToken) {
-      return;
+    const accessToken = sc.getConfigValue('accessToken');
+    const refreshToken = sc.getConfigValue('refreshToken');
+    if (!refreshToken) {
+      return false;
     }
     try {
-      const clientId = getJWTClaims(creds.accessToken).client_id || await SoundCloud.generateClientId();
+      const clientId = getJWTClaims(accessToken).client_id || await SoundCloud.generateClientId();
       const response = await fetch(TOKEN_URL, {
         method: 'POST',
         headers: {
@@ -135,7 +136,7 @@ export default class TokenRefresher {
         body: new URLSearchParams({
           client_id: clientId,
           grant_type: 'refresh_token',
-          refresh_token: creds.refreshToken
+          refresh_token: refreshToken
         }).toString(),
         signal: AbortSignal.timeout(30000)
       });
@@ -151,35 +152,51 @@ export default class TokenRefresher {
       }
       if (generation !== this.#generation) {
         // Credentials were changed by the user while we were refreshing.
-        return;
+        return false;
       }
-      const newRefreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : creds.refreshToken;
-      this.#store(data.access_token, newRefreshToken);
+      const newRefreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : refreshToken;
+      // Refresh token first: the old one is already spent.
+      sc.setConfigValue('refreshToken', newRefreshToken);
+      sc.setConfigValue('accessToken', data.access_token);
+      sc.setConfigValue('refreshTokenAlternatives', []);
+      sc.saveConfig();
+      applyCredentials();
       this.#failures = 0;
+      this.#status.error = null;
+      this.#status.lastRefreshAt = Date.now();
       sc.getLogger().info('[soundcloud] Access token refreshed.');
       this.#schedule();
+      if (!sc.get('accountName')) {
+        void fetchAccountName();
+      }
+      return true;
     }
     catch (error: any) {
       if (generation !== this.#generation) {
-        return;
+        return false;
       }
       if (error instanceof RefreshRejectedError) {
-        sc.getLogger().error(`[soundcloud] ${error.message}. Enter new credentials in the plugin settings.`);
+        const alternatives = sc.getConfigValue('refreshTokenAlternatives');
+        if (alternatives.length > 0) {
+          // Cookie names were not the expected ones: try the next candidate.
+          sc.getLogger().warn(`[soundcloud] ${error.message}; trying the next of ${alternatives.length} other refresh token candidate(s).`);
+          sc.setConfigValue('refreshToken', alternatives[0]);
+          sc.setConfigValue('refreshTokenAlternatives', alternatives.slice(1));
+          sc.saveConfig();
+          return this.#doRefresh();
+        }
+        sc.getLogger().error(`[soundcloud] ${error.message}. Sign in again in the plugin settings.`);
+        this.#status.error = { type: 'rejected', message: error.message };
         sc.toast('error', sc.getI18n('SOUNDCLOUD_ERR_REFRESH_REJECTED'));
-        return;
+        sc.refreshUIConfig();
+        return false;
       }
       const delay = Math.min(RETRY_DELAY_MIN * 2 ** this.#failures, RETRY_DELAY_MAX);
       this.#failures++;
+      this.#status.error = { type: 'temporary', message: error?.message || String(error) };
       sc.getLogger().warn(`[soundcloud] Refreshing access token failed, retrying in ${delay}s: ${error?.message || error}`);
       this.#schedule(delay);
+      return false;
     }
-  }
-
-  static #store(accessToken: string, refreshToken: string) {
-    // Refresh token first: the old one is already spent.
-    sc.setConfigValue('refreshToken', refreshToken);
-    sc.setConfigValue('accessToken', accessToken);
-    sc.saveConfig();
-    applyCredentials();
   }
 }

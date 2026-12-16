@@ -1,33 +1,96 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.REFRESH_COOKIE = exports.TOKEN_COOKIE = void 0;
+exports.getJWTClaims = getJWTClaims;
 exports.getCookieValue = getCookieValue;
 exports.normalizeCredentials = normalizeCredentials;
+exports.recognizeCookies = recognizeCookies;
 exports.migrateLegacyConfig = migrateLegacyConfig;
+exports.storeCredentials = storeCredentials;
 exports.applyCredentials = applyCredentials;
+exports.fetchAccountName = fetchAccountName;
 const SoundCloudContext_1 = __importDefault(require("../SoundCloudContext"));
-const model_1 = __importDefault(require("../model"));
+const model_1 = __importStar(require("../model"));
 /**
- * SoundCloud credentials as the website stores them today:
+ * SoundCloud credentials as the website keeps them (verified Dec 2026 in the
+ * web player's code):
  *
- * - `oauth_token`: access token (a JWT that expires within about a day),
- *   readable by the page's JavaScript.
- * - `oauth_refresh_token`: single-use refresh token. Not readable by the
- *   page's JavaScript, so it has to be copied from the browser's cookie
- *   storage (DevTools > Application > Cookies).
+ * - `oauth_token`: access token, a JWT (claims include `client_id` and `exp`)
+ *   that expires within about a day. Readable by the page's JavaScript.
+ * - `oauth_refresh_token`: single-use refresh token, HttpOnly. The web player
+ *   never sees it; soundcloud.com/-/refresh-token renews server-side with it.
  * - Other cookies (`sc_anonymous_id`, `sc_session`, ...): only needed for
  *   "Add to play history".
  *
  * Plugin config:
  * - `accessToken`  = oauth_token
  * - `refreshToken` = oauth_refresh_token
- * - `cookie`       = optional extra cookies, stored without the two above
+ * - `refreshTokenAlternatives` = other refresh token candidates, tried in turn
+ *   if SoundCloud rejects `refreshToken` (only set when the cookie names were
+ *   not the expected ones)
+ * - `cookie` = optional extra cookies, stored without the tokens
  * - `credentialsType` is derived: 'cookie' if extra cookies are set.
+ *
+ * Cookie names are not hardcoded for cookies received from the browser
+ * extension: the access token is recognized by its content (a JWT with
+ * `client_id` and `exp`), the refresh token by name, falling back to
+ * HttpOnly auth-like cookies.
  */
-const TOKEN_COOKIE = 'oauth_token';
-const REFRESH_COOKIE = 'oauth_refresh_token';
+exports.TOKEN_COOKIE = 'oauth_token';
+exports.REFRESH_COOKIE = 'oauth_refresh_token';
+// Cookies used by "Add to play history"; kept first if the cookie string must be cut.
+const EVENT_COOKIES = ['sc_anonymous_id', 'sc_session', 'sc_tracking_user_id'];
+const MAX_EXTRA_COOKIE_LENGTH = 8192;
+const MAX_COOKIE_VALUE_LENGTH = 4096;
+function getJWTClaims(token) {
+    const parts = (token || '').trim().replace(/^OAuth\s+/i, '').split('.');
+    if (parts.length !== 3) {
+        return {};
+    }
+    try {
+        const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        return claims && typeof claims === 'object' ? claims : {};
+    }
+    catch {
+        return {};
+    }
+}
 function splitCookie(cookie) {
     return cookie.split(';').map((part) => {
         const i = part.indexOf('=');
@@ -52,8 +115,25 @@ function removeCookies(cookie, names) {
         .map((p) => `${p.name}=${p.value}`)
         .join('; ');
 }
+function buildExtraCookie(cookies) {
+    const ordered = [
+        ...cookies.filter((c) => EVENT_COOKIES.includes(c.name)),
+        ...cookies.filter((c) => !EVENT_COOKIES.includes(c.name))
+    ];
+    const parts = [];
+    let length = 0;
+    for (const c of ordered) {
+        const part = `${c.name}=${c.value}`;
+        if (length + part.length + 2 > MAX_EXTRA_COOKIE_LENGTH) {
+            continue;
+        }
+        parts.push(part);
+        length += part.length + 2;
+    }
+    return parts.join('; ');
+}
 /**
- * Cleans up what the user pasted:
+ * Cleans up what the user pasted in the manual sign-in fields:
  * - strips "OAuth " prefixes, quotes and "name=" prefixes from the token fields;
  * - takes oauth_token / oauth_refresh_token from a pasted cookie string when the
  *   token fields are empty (or hold the whole cookie string);
@@ -74,16 +154,70 @@ function normalizeCredentials(input) {
     };
     let cookie = (input.cookie || '').trim();
     const pasted = (input.accessToken || '').trim();
-    if (!cookie && pasted.includes(';') && pasted.includes(`${TOKEN_COOKIE}=`)) {
+    if (!cookie && pasted.includes(';') && pasted.includes(`${exports.TOKEN_COOKIE}=`)) {
         // Whole Cookie header pasted into the oauth_token field.
         cookie = pasted;
     }
-    const accessToken = clean(input.accessToken, TOKEN_COOKIE) || getCookieValue(cookie, TOKEN_COOKIE);
-    const refreshToken = clean(input.refreshToken, REFRESH_COOKIE) || getCookieValue(cookie, REFRESH_COOKIE);
+    const accessToken = clean(input.accessToken, exports.TOKEN_COOKIE) || getCookieValue(cookie, exports.TOKEN_COOKIE);
+    const refreshToken = clean(input.refreshToken, exports.REFRESH_COOKIE) || getCookieValue(cookie, exports.REFRESH_COOKIE);
     return {
         accessToken,
         refreshToken,
-        cookie: removeCookies(cookie, [TOKEN_COOKIE, REFRESH_COOKIE])
+        cookie: removeCookies(cookie, [exports.TOKEN_COOKIE, exports.REFRESH_COOKIE])
+    };
+}
+/**
+ * Picks the SoundCloud credentials out of all cookies the browser extension
+ * found for soundcloud.com, without relying only on cookie names.
+ */
+function recognizeCookies(input) {
+    const cookies = input
+        .filter((c) => c && typeof c.name === 'string' && typeof c.value === 'string' && c.name && c.value)
+        .filter((c) => !c.domain || /(^|\.)soundcloud\.com$/i.test(c.domain.replace(/^\./, '')))
+        .filter((c) => c.value.length <= MAX_COOKIE_VALUE_LENGTH)
+        .map((c) => {
+        let value = c.value;
+        try {
+            value = decodeURIComponent(value);
+        }
+        catch {
+            // Keep as is
+        }
+        return { name: c.name, value, raw: c.value, httpOnly: !!c.httpOnly };
+    });
+    // Access token: the known name, else a JWT that looks like SoundCloud's
+    // (has client_id and exp). Never e.g. a third-party "access_token" JWT.
+    const now = Date.now() / 1000;
+    const scJWTs = cookies
+        .map((c) => ({ ...c, claims: getJWTClaims(c.value) }))
+        .filter((c) => typeof c.claims.exp === 'number' && typeof c.claims.client_id === 'string');
+    // Rank: SoundCloud-looking name first (oauth > auth > sc_), then still valid, then latest expiry.
+    const nameRank = (name) => /oauth/i.test(name) ? 0 : /auth/i.test(name) ? 1 : /^sc_/i.test(name) ? 2 : 3;
+    const access = cookies.find((c) => c.name === exports.TOKEN_COOKIE) ||
+        scJWTs.sort((a, b) => (nameRank(a.name) - nameRank(b.name)) ||
+            (Number(b.claims.exp > now) - Number(a.claims.exp > now)) ||
+            (b.claims.exp - a.claims.exp))[0];
+    if (!access) {
+        return null;
+    }
+    // Refresh token candidates, best first.
+    const isCandidate = (c) => c.name !== access.name && !getJWTClaims(c.value).client_id;
+    const seen = new Set();
+    const candidates = [
+        ...cookies.filter((c) => c.name === exports.REFRESH_COOKIE),
+        ...cookies.filter((c) => /refresh/i.test(c.name)),
+        ...cookies.filter((c) => c.httpOnly && /oauth|auth|token/i.test(c.name))
+    ].filter((c) => isCandidate(c) && !seen.has(c.name) && seen.add(c.name));
+    const tokenNames = new Set([access.name, ...candidates.map((c) => c.name)]);
+    const extra = cookies.filter((c) => !tokenNames.has(c.name) && !/^oauth_/i.test(c.name));
+    return {
+        accessToken: access.value.replace(/^OAuth\s+/i, ''),
+        accessTokenName: access.name,
+        refreshToken: candidates[0]?.value || '',
+        refreshTokenName: candidates[0]?.name || '',
+        refreshTokenAlternatives: candidates.slice(1).map((c) => ({ name: c.name, value: c.value })),
+        // Extra cookies are sent on as they came (URL-encoded where the browser had them so).
+        cookie: buildExtraCookie(extra.map((c) => ({ name: c.name, value: c.raw })))
     };
 }
 /**
@@ -96,7 +230,7 @@ function migrateLegacyConfig() {
         refreshToken: SoundCloudContext_1.default.getConfigValue('refreshToken'),
         cookie: SoundCloudContext_1.default.getConfigValue('cookie')
     };
-    if (SoundCloudContext_1.default.getConfigValue('credentialsType') === 'cookie' && current.cookie.includes(`${TOKEN_COOKIE}=`)) {
+    if (SoundCloudContext_1.default.getConfigValue('credentialsType') === 'cookie' && current.cookie.includes(`${exports.TOKEN_COOKIE}=`)) {
         // In 2.1.0 Cookie mode the token lived in the cookie string.
         current.accessToken = '';
     }
@@ -108,17 +242,49 @@ function migrateLegacyConfig() {
         SoundCloudContext_1.default.saveConfig();
     }
 }
+/** Stores new credentials (from the settings page or the browser extension). */
+function storeCredentials(creds, refreshTokenAlternatives = []) {
+    SoundCloudContext_1.default.setConfigValue('accessToken', creds.accessToken);
+    SoundCloudContext_1.default.setConfigValue('refreshToken', creds.refreshToken);
+    SoundCloudContext_1.default.setConfigValue('refreshTokenAlternatives', refreshTokenAlternatives);
+    SoundCloudContext_1.default.setConfigValue('cookie', creds.cookie);
+    SoundCloudContext_1.default.saveConfig();
+    SoundCloudContext_1.default.getCache().clear();
+    SoundCloudContext_1.default.delete('accountName');
+}
 /** Hands the configured credentials to the SoundCloud API client. */
 function applyCredentials() {
     const accessToken = SoundCloudContext_1.default.getConfigValue('accessToken');
     const cookie = SoundCloudContext_1.default.getConfigValue('cookie');
     if (accessToken && cookie) {
         SoundCloudContext_1.default.setConfigValue('credentialsType', 'cookie');
-        model_1.default.setCookie(`${cookie}; ${TOKEN_COOKIE}=${accessToken}`);
+        model_1.default.setCookie(`${cookie}; ${exports.TOKEN_COOKIE}=${accessToken}`);
     }
     else {
         SoundCloudContext_1.default.setConfigValue('credentialsType', 'accessToken');
         model_1.default.setAccessToken(accessToken);
+    }
+}
+/**
+ * Looks up the signed-in user's name (shown on the settings page). Also
+ * verifies that the access token works.
+ */
+async function fetchAccountName() {
+    if (!SoundCloudContext_1.default.getConfigValue('accessToken')) {
+        SoundCloudContext_1.default.delete('accountName');
+        return null;
+    }
+    try {
+        const profile = await model_1.default.getInstance(model_1.ModelType.Me).getMyProfile();
+        const name = profile ? (profile.username || profile.fullName || profile.permalink || null) : null;
+        if (name) {
+            SoundCloudContext_1.default.set('accountName', name);
+        }
+        return name;
+    }
+    catch (error) {
+        SoundCloudContext_1.default.getLogger().warn(`[soundcloud] Could not fetch profile: ${error?.message || error}`);
+        return null;
     }
 }
 //# sourceMappingURL=Credentials.js.map
