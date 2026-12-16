@@ -23,7 +23,9 @@ DRM-ed streams are not supported at all.
 
 ### Installing or updating
 
-After installing or updating the plugin (also when installing from a zip file), **restart Volumio**. Volumio keeps the previously loaded plugin code in memory, so without a restart the old code keeps running together with the new settings page, which then stays empty.
+From 2.3.2 on, Volumio does not need to be restarted after installing or updating the plugin. Volumio keeps loaded plugin code in Node's module cache and never clears it, so earlier versions kept running the old code until a restart (with an empty settings page as a symptom). The plugin's entry point (`dist/loader.js`) now clears the plugin's own modules from that cache each time Volumio loads it.
+
+Note that uninstalling a plugin in Volumio also removes its settings, so you need to sign in again after uninstall + install.
 
 ### Signing in
 
@@ -60,6 +62,9 @@ Optional, for "Add to play history": in DevTools > **Network**, reload the page,
 If SoundCloud rejects the refresh token (for example after logging out on all devices or changing your password), Volumio shows a notice; sign in again.
 
 ### Changelog
+
+2.3.2
+- No Volumio restart needed after installing or updating the plugin: new entry point `dist/loader.js` clears the plugin's modules from Node's module cache before loading them.
 
 2.3.1
 - Recognize the SoundCloud access token also when the JWT has no `client_id` claim (the web player treats it as optional): `oauth_token` by name first, else a JWT with `exp` and `client_id` or a soundcloud issuer/subject/audience. Chrome extension 1.0.1 does the same, so it no longer reports "not signed in" for such logins.
