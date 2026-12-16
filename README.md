@@ -21,6 +21,10 @@ High-quality streams (AAC 256kbps) available with Go+ accounts are not supported
 
 DRM-ed streams are not supported at all.
 
+### Installing or updating
+
+After installing or updating the plugin (also when installing from a zip file), **restart Volumio**. Volumio keeps the previously loaded plugin code in memory, so without a restart the old code keeps running together with the new settings page, which then stays empty.
+
 ### Signing in
 
 Without signing in you can browse, search and play public content. Signing in gives access to your library, likes, feed and play history.
@@ -56,6 +60,11 @@ Optional, for "Add to play history": in DevTools > **Network**, reload the page,
 If SoundCloud rejects the refresh token (for example after logging out on all devices or changing your password), Volumio shows a notice; sign in again.
 
 ### Changelog
+
+2.3.1
+- Recognize the SoundCloud access token also when the JWT has no `client_id` claim (the web player treats it as optional): `oauth_token` by name first, else a JWT with `exp` and `client_id` or a soundcloud issuer/subject/audience. Chrome extension 1.0.1 does the same, so it no longer reports "not signed in" for such logins.
+- Chrome extension: tells you when it has no site access to soundcloud.com, and when the browser's login has expired; mentions restarting Volumio when the plugin does not answer.
+- README: restart Volumio after installing or updating the plugin.
 
 2.3.0
 - Chrome extension (`chrome-extension` folder) that hands the soundcloud.com login over to Volumio with one click, including the HttpOnly refresh token.

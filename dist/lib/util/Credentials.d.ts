@@ -2,7 +2,7 @@
  * SoundCloud credentials as the website keeps them (verified Dec 2026 in the
  * web player's code):
  *
- * - `oauth_token`: access token, a JWT (claims include `client_id` and `exp`)
+ * - `oauth_token`: access token, a JWT (claims include `exp`, usually `client_id`)
  *   that expires within about a day. Readable by the page's JavaScript.
  * - `oauth_refresh_token`: single-use refresh token, HttpOnly. The web player
  *   never sees it; soundcloud.com/-/refresh-token renews server-side with it.
@@ -20,7 +20,7 @@
  *
  * Cookie names are not hardcoded for cookies received from the browser
  * extension: the access token is recognized by its content (a JWT with
- * `client_id` and `exp`), the refresh token by name, falling back to
+ * `exp` and `client_id` or a soundcloud issuer), the refresh token by name, falling back to
  * HttpOnly auth-like cookies.
  */
 export declare const TOKEN_COOKIE = "oauth_token";
@@ -48,6 +48,12 @@ export interface RecognizedCredentials {
     cookie: string;
 }
 export declare function getJWTClaims(token: string): Record<string, any>;
+/**
+ * A JWT that looks like a SoundCloud login: has exp, and client_id or a
+ * soundcloud issuer/subject/audience. (The web player treats client_id as
+ * optional, so it is not required.)
+ */
+export declare function isSoundCloudJWT(claims: Record<string, any>): boolean;
 export declare function getCookieValue(cookie: string, name: string): string;
 /**
  * Cleans up what the user pasted in the manual sign-in fields:

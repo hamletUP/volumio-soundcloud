@@ -38,6 +38,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.REFRESH_COOKIE = exports.TOKEN_COOKIE = void 0;
 exports.getJWTClaims = getJWTClaims;
+exports.isSoundCloudJWT = isSoundCloudJWT;
 exports.getCookieValue = getCookieValue;
 exports.normalizeCredentials = normalizeCredentials;
 exports.recognizeCookies = recognizeCookies;
@@ -51,7 +52,7 @@ const model_1 = __importStar(require("../model"));
  * SoundCloud credentials as the website keeps them (verified Dec 2026 in the
  * web player's code):
  *
- * - `oauth_token`: access token, a JWT (claims include `client_id` and `exp`)
+ * - `oauth_token`: access token, a JWT (claims include `exp`, usually `client_id`)
  *   that expires within about a day. Readable by the page's JavaScript.
  * - `oauth_refresh_token`: single-use refresh token, HttpOnly. The web player
  *   never sees it; soundcloud.com/-/refresh-token renews server-side with it.
@@ -69,7 +70,7 @@ const model_1 = __importStar(require("../model"));
  *
  * Cookie names are not hardcoded for cookies received from the browser
  * extension: the access token is recognized by its content (a JWT with
- * `client_id` and `exp`), the refresh token by name, falling back to
+ * `exp` and `client_id` or a soundcloud issuer), the refresh token by name, falling back to
  * HttpOnly auth-like cookies.
  */
 exports.TOKEN_COOKIE = 'oauth_token';
@@ -90,6 +91,20 @@ function getJWTClaims(token) {
     catch {
         return {};
     }
+}
+/**
+ * A JWT that looks like a SoundCloud login: has exp, and client_id or a
+ * soundcloud issuer/subject/audience. (The web player treats client_id as
+ * optional, so it is not required.)
+ */
+function isSoundCloudJWT(claims) {
+    if (typeof claims.exp !== 'number') {
+        return false;
+    }
+    if (typeof claims.client_id === 'string') {
+        return true;
+    }
+    return [claims.iss, claims.sub, claims.aud].some((v) => /soundcloud/i.test(JSON.stringify(v ?? '')));
 }
 function splitCookie(cookie) {
     return cookie.split(';').map((part) => {
@@ -186,11 +201,11 @@ function recognizeCookies(input) {
         return { name: c.name, value, raw: c.value, httpOnly: !!c.httpOnly };
     });
     // Access token: the known name, else a JWT that looks like SoundCloud's
-    // (has client_id and exp). Never e.g. a third-party "access_token" JWT.
+    // (see isSoundCloudJWT). Never e.g. a third-party "access_token" JWT.
     const now = Date.now() / 1000;
     const scJWTs = cookies
         .map((c) => ({ ...c, claims: getJWTClaims(c.value) }))
-        .filter((c) => typeof c.claims.exp === 'number' && typeof c.claims.client_id === 'string');
+        .filter((c) => isSoundCloudJWT(c.claims));
     // Rank: SoundCloud-looking name first (oauth > auth > sc_), then still valid, then latest expiry.
     const nameRank = (name) => /oauth/i.test(name) ? 0 : /auth/i.test(name) ? 1 : /^sc_/i.test(name) ? 2 : 3;
     const access = cookies.find((c) => c.name === exports.TOKEN_COOKIE) ||
@@ -201,7 +216,7 @@ function recognizeCookies(input) {
         return null;
     }
     // Refresh token candidates, best first.
-    const isCandidate = (c) => c.name !== access.name && !getJWTClaims(c.value).client_id;
+    const isCandidate = (c) => c.name !== access.name && !isSoundCloudJWT(getJWTClaims(c.value));
     const seen = new Set();
     const candidates = [
         ...cookies.filter((c) => c.name === exports.REFRESH_COOKIE),

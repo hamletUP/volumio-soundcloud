@@ -50,16 +50,34 @@
     }
   }
 
+  /** True for a JWT that looks like a SoundCloud login (exp plus client_id or a soundcloud issuer/subject). */
+  function isSoundCloudJWT(claims) {
+    if (typeof claims.exp !== 'number') {
+      return false;
+    }
+    if (typeof claims.client_id === 'string') {
+      return true;
+    }
+    return [ claims.iss, claims.sub, claims.aud ].some((v) => /soundcloud/i.test(JSON.stringify(v || '')));
+  }
+
   /**
-   * Looks at soundcloud.com cookies without relying on their names: a
-   * SoundCloud login is a JWT with client_id and exp. Returns
-   * { signedIn, expiresAt (ms) }. The plugin does the real recognition.
+   * Is the browser signed in on soundcloud.com? Uses the cookie name SoundCloud
+   * uses today (oauth_token, in any format), else any SoundCloud-looking JWT.
+   * Returns { signedIn, expiresAt (ms) | null }. The plugin does the real recognition.
    */
   function loginInfo(cookies) {
     const now = Date.now() / 1000;
-    const jwts = (cookies || [])
-      .map((c) => jwtClaims(decode(c.value)))
-      .filter((c) => typeof c.exp === 'number' && typeof c.client_id === 'string');
+    const list = (cookies || []).filter((c) => c && c.value);
+    const named = list.find((c) => c.name === 'oauth_token');
+    if (named) {
+      const claims = jwtClaims(decode(named.value));
+      if (typeof claims.exp === 'number') {
+        return { signedIn: claims.exp > now, expiresAt: claims.exp * 1000 };
+      }
+      return { signedIn: true, expiresAt: null };
+    }
+    const jwts = list.map((c) => jwtClaims(decode(c.value))).filter(isSoundCloudJWT);
     const valid = jwts.filter((c) => c.exp > now).sort((a, b) => b.exp - a.exp);
     if (valid.length > 0) {
       return { signedIn: true, expiresAt: valid[0].exp * 1000 };

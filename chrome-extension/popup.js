@@ -31,10 +31,18 @@ function getSoundCloudCookies() {
 }
 
 async function checkSoundCloud() {
-  const info = loginInfo(await getSoundCloudCookies());
+  const cookies = await getSoundCloudCookies();
+  const info = loginInfo(cookies);
   state.soundCloudOk = info.signedIn;
-  if (info.signedIn) {
-    setStatus('scStatus', t('scSignedIn', formatTime(info.expiresAt)), 'ok');
+  if (cookies.length === 0 && !state.handedOver) {
+    // soundcloud.com always sets some cookies; none at all means no site access.
+    setStatus('scStatus', t('scNoAccess'), 'err');
+  }
+  else if (info.signedIn) {
+    setStatus('scStatus', info.expiresAt ? t('scSignedIn', formatTime(info.expiresAt)) : t('scSignedInNoExpiry'), 'ok');
+  }
+  else if (info.expiresAt && !state.handedOver) {
+    setStatus('scStatus', t('scExpired'), 'warn');
   }
   else if (state.handedOver) {
     setStatus('scStatus', t('scHandedOver'));

@@ -60,7 +60,7 @@
     "message": "Could not reach $1. Check the address, that Volumio is on, and that this computer is on the same network. Try the IP address if the .local name does not work."
   },
   "errNoPlugin": {
-    "message": "Volumio answered, but the SoundCloud plugin did not. Make sure version 2.3.0 or later is installed and enabled."
+    "message": "Volumio answered, but the SoundCloud plugin did not. Make sure version 2.3.0 or later is installed and enabled, and restart Volumio after installing or updating the plugin."
   },
   "errNotVolumio": {
     "message": "Something answered at this address, but it does not seem to be Volumio."
@@ -100,5 +100,14 @@
   },
   "scHandedOver": {
     "message": "Signed out here – the login is now in Volumio. Sign in on soundcloud.com again to use it in this browser."
+  },
+  "scSignedInNoExpiry": {
+    "message": "Signed in on soundcloud.com."
+  },
+  "scExpired": {
+    "message": "The login on soundcloud.com has expired. Reload soundcloud.com (it renews the login by itself) and open this window again."
+  },
+  "scNoAccess": {
+    "message": "The extension cannot see any soundcloud.com cookies. Allow site access: right-click the extension's icon > \"This can read and change site data\" > \"On soundcloud.com\" (or \"On all sites\"), then open this window again."
   }
 }

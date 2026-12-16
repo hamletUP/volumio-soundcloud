@@ -60,7 +60,7 @@
     "message": "Kunde inte nå $1. Kontrollera adressen, att Volumio är påslaget och att datorn är på samma nätverk. Prova IP-adressen om .local-namnet inte fungerar."
   },
   "errNoPlugin": {
-    "message": "Volumio svarade, men inte SoundCloud-pluginet. Kontrollera att version 2.3.0 eller senare är installerad och aktiverad."
+    "message": "Volumio svarade, men inte SoundCloud-pluginet. Kontrollera att version 2.3.0 eller senare är installerad och aktiverad, och starta om Volumio efter att pluginet installerats eller uppdaterats."
   },
   "errNotVolumio": {
     "message": "Något svarade på adressen, men det verkar inte vara Volumio."
@@ -100,5 +100,14 @@
   },
   "scHandedOver": {
     "message": "Utloggad här – inloggningen finns nu i Volumio. Logga in på soundcloud.com igen för att använda den i den här webbläsaren."
+  },
+  "scSignedInNoExpiry": {
+    "message": "Inloggad på soundcloud.com."
+  },
+  "scExpired": {
+    "message": "Inloggningen på soundcloud.com har gått ut. Ladda om soundcloud.com (den förnyar inloggningen själv) och öppna det här fönstret igen."
+  },
+  "scNoAccess": {
+    "message": "Tillägget ser inga cookies från soundcloud.com. Ge det webbplatsåtkomst: högerklicka på tilläggets ikon > \"Kan läsa och ändra webbplatsdata\" > \"På soundcloud.com\" (eller \"På alla webbplatser\") och öppna sedan det här fönstret igen."
   }
 }
