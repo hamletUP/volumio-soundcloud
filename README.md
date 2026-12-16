@@ -25,6 +25,8 @@ DRM-ed streams are not supported at all.
 
 From 2.3.2 on, Volumio does not need to be restarted after installing or updating the plugin. Volumio keeps loaded plugin code in Node's module cache and never clears it, so earlier versions kept running the old code until a restart (with an empty settings page as a symptom). The plugin's entry point (`dist/loader.js`) now clears the plugin's own modules from that cache each time Volumio loads it.
 
+Installing from a zip file without the web interface (for example `curl -F "file=@volumio-soundcloud-x.y.z.zip" http://volumio.local/plugin-upload`) registers the plugin as **disabled**: Volumio shows its "Enable plugin" question only in the web interface. Turn SoundCloud on under Plugins > Installed plugins afterwards.
+
 Note that uninstalling a plugin in Volumio also removes its settings, so you need to sign in again after uninstall + install.
 
 ### Signing in
@@ -62,6 +64,11 @@ Optional, for "Add to play history": in DevTools > **Network**, reload the page,
 If SoundCloud rejects the refresh token (for example after logging out on all devices or changing your password), Volumio shows a notice; sign in again.
 
 ### Changelog
+
+2.3.3
+- Renew logins whose `oauth_token` is not a JWT (SoundCloud still issues the older `2-…` tokens to some accounts; they expire too, but carry no expiry). The expiry is taken from the cookie (sent by the Chrome extension 1.0.2) or from the token endpoint's `expires_in`; if unknown, the plugin refreshes after a minute to learn it, and assumes 6 hours if the endpoint does not say.
+- Only one plugin instance is active at a time: Volumio keeps uninstalled plugin instances in memory, so a new instance stops a previous one that is still active, and two refreshers never race for the same single-use refresh token.
+- README: a plugin installed with curl is registered as disabled; turn it on in the plugin list.
 
 2.3.2
 - No Volumio restart needed after installing or updating the plugin: new entry point `dist/loader.js` clears the plugin's modules from Node's module cache before loading them.

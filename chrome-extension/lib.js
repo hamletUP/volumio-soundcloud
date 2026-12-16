@@ -75,7 +75,8 @@
       if (typeof claims.exp === 'number') {
         return { signedIn: claims.exp > now, expiresAt: claims.exp * 1000 };
       }
-      return { signedIn: true, expiresAt: null };
+      // Older, non-JWT token: the cookie's own expiry is the best hint.
+      return { signedIn: true, expiresAt: typeof named.expirationDate === 'number' ? named.expirationDate * 1000 : null };
     }
     const jwts = list.map((c) => jwtClaims(decode(c.value))).filter(isSoundCloudJWT);
     const valid = jwts.filter((c) => c.exp > now).sort((a, b) => b.exp - a.exp);

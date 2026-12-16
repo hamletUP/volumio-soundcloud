@@ -137,7 +137,8 @@ async function send() {
       name: c.name,
       value: c.value,
       domain: c.domain,
-      httpOnly: c.httpOnly
+      httpOnly: c.httpOnly,
+      expirationDate: c.expirationDate
     }));
     const result = await callVolumio(state.volumioUrl, { action: 'setCredentials', cookies });
     if (!result || !result.ok) {

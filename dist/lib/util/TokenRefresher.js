@@ -37,14 +37,18 @@ const RETRY_DELAY_MIN = 60;
 const RETRY_DELAY_MAX = 900;
 // Longest single wait; the schedule is re-evaluated after it.
 const MAX_WAIT = 12 * 3600;
+// Access token with unknown expiry (not a JWT, no cookie expiry): refresh
+// soon to learn expires_in from the token endpoint...
+const UNKNOWN_EXPIRY_FIRST_REFRESH = 60;
+// ...and if the endpoint does not say either, assume this lifetime.
+const ASSUMED_LIFETIME = 6 * 3600;
 class RefreshRejectedError extends Error {
 }
 class TokenRefresher {
     static getStatus() {
-        const exp = (0, Credentials_1.getJWTClaims)(SoundCloudContext_1.default.getConfigValue('accessToken')).exp;
         return {
             ...__classPrivateFieldGet(this, _a, "f", _TokenRefresher_status),
-            expiresAt: typeof exp === 'number' ? exp * 1000 : null
+            expiresAt: (0, Credentials_1.getAccessTokenExpiry)()
         };
     }
     /** (Re)starts with the current config; call after credentials changed. */
@@ -84,13 +88,15 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
         return;
     }
     if (delaySec === undefined) {
-        const exp = (0, Credentials_1.getJWTClaims)(accessToken).exp;
-        if (typeof exp !== 'number') {
-            SoundCloudContext_1.default.getLogger().info('[soundcloud] Access token has no expiry - not scheduling a refresh.');
-            return;
+        const expiresAt = (0, Credentials_1.getAccessTokenExpiry)();
+        if (expiresAt === null) {
+            delaySec = UNKNOWN_EXPIRY_FIRST_REFRESH;
+            SoundCloudContext_1.default.getLogger().info(`[soundcloud] Access token expiry unknown - refreshing in ${delaySec}s to learn it.`);
         }
-        delaySec = Math.max(exp - Math.floor(Date.now() / 1000) - REFRESH_BUFFER, 0);
-        SoundCloudContext_1.default.getLogger().info(`[soundcloud] Access token expires ${new Date(exp * 1000).toISOString()}, refresh in ${Math.round(delaySec / 60)} min.`);
+        else {
+            delaySec = Math.max(Math.floor((expiresAt - Date.now()) / 1000) - REFRESH_BUFFER, 0);
+            SoundCloudContext_1.default.getLogger().info(`[soundcloud] Access token expires ${new Date(expiresAt).toISOString()}, refresh in ${Math.round(delaySec / 60)} min.`);
+        }
     }
     const generation = __classPrivateFieldGet(this, _a, "f", _TokenRefresher_generation);
     const wait = Math.min(delaySec, MAX_WAIT);
@@ -149,6 +155,10 @@ _a = TokenRefresher, _TokenRefresher_clearTimer = function _TokenRefresher_clear
         SoundCloudContext_1.default.setConfigValue('refreshToken', newRefreshToken);
         SoundCloudContext_1.default.setConfigValue('accessToken', data.access_token);
         SoundCloudContext_1.default.setConfigValue('refreshTokenAlternatives', []);
+        // Expiry for tokens that are not JWTs: expires_in, else an assumed lifetime.
+        const expiresIn = Number(data.expires_in);
+        SoundCloudContext_1.default.setConfigValue('accessTokenExpiresAt', typeof (0, Credentials_1.getJWTClaims)(data.access_token).exp === 'number' ? 0 :
+            Date.now() + (expiresIn > 0 ? expiresIn : ASSUMED_LIFETIME) * 1000);
         SoundCloudContext_1.default.saveConfig();
         (0, Credentials_1.applyCredentials)();
         __classPrivateFieldSet(this, _a, 0, "f", _TokenRefresher_failures);

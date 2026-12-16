@@ -35,10 +35,12 @@ export interface BrowserCookie {
     value: string;
     domain?: string;
     httpOnly?: boolean;
+    expirationDate?: number;
 }
 export interface RecognizedCredentials {
     accessToken: string;
     accessTokenName: string;
+    accessTokenExpiresAt: number;
     refreshToken: string;
     refreshTokenName: string;
     refreshTokenAlternatives: {
@@ -73,8 +75,13 @@ export declare function recognizeCookies(input: BrowserCookie[]): RecognizedCred
  * the cookie string) to the current layout.
  */
 export declare function migrateLegacyConfig(): void;
+/**
+ * When the access token expires (ms), if known: the JWT's exp, else what was
+ * learned from the cookie or the token endpoint's expires_in. Null if unknown.
+ */
+export declare function getAccessTokenExpiry(): number | null;
 /** Stores new credentials (from the settings page or the browser extension). */
-export declare function storeCredentials(creds: CredentialsInput, refreshTokenAlternatives?: string[]): void;
+export declare function storeCredentials(creds: CredentialsInput, refreshTokenAlternatives?: string[], accessTokenExpiresAt?: number): void;
 /** Hands the configured credentials to the SoundCloud API client. */
 export declare function applyCredentials(): void;
 /**

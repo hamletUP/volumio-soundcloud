@@ -21,6 +21,16 @@ import fs from 'fs';
 
 const REST_ENDPOINT = 'soundcloud';
 
+/*
+ * Volumio keeps a plugin's instance after uninstalling it, and with the
+ * loader each (re)install gets its own copy of the modules. Make sure only
+ * one instance is active: a new one stops the previous one first, so two
+ * token refreshers never race for the same single-use refresh token.
+ */
+const ACTIVE_INSTANCE_KEY = Symbol.for('volumio.music_service.soundcloud.activeInstance');
+type ActiveInstance = { stop: () => void };
+const globalRegistry = globalThis as unknown as Record<symbol, ActiveInstance | undefined>;
+
 interface GotoParams extends QueueItem {
   type: 'album' | 'artist';
 }
@@ -139,7 +149,9 @@ class ControllerSoundCloud {
       return sc.getI18n('SOUNDCLOUD_STATUS_REJECTED');
     }
     if (status.expiresAt === null) {
-      return sc.getI18n('SOUNDCLOUD_STATUS_OK_NO_EXPIRY', name);
+      return hasRefreshToken ?
+        sc.getI18n('SOUNDCLOUD_STATUS_OK_RENEWS', name)
+        : sc.getI18n('SOUNDCLOUD_STATUS_OK_NO_EXPIRY', name);
     }
     if (!hasRefreshToken) {
       return status.expiresAt < Date.now() ?
@@ -255,7 +267,7 @@ class ControllerSoundCloud {
         accessToken: recognized.accessToken,
         refreshToken: recognized.refreshToken,
         cookie: recognized.cookie
-      }, recognized.refreshTokenAlternatives.map((c) => c.value));
+      }, recognized.refreshTokenAlternatives.map((c) => c.value), recognized.accessTokenExpiresAt);
       sc.getLogger().info(`[soundcloud] Credentials received from browser extension: access token from cookie "${recognized.accessTokenName}", ` +
         `refresh token from "${recognized.refreshTokenName || '-'}"` +
         (recognized.refreshTokenAlternatives.length ? `, alternatives: ${recognized.refreshTokenAlternatives.map((c) => c.name).join(', ')}` : ''));
@@ -383,6 +395,18 @@ class ControllerSoundCloud {
 
     Model.setLocale(sc.getConfigValue('locale'));
 
+    const previous = globalRegistry[ACTIVE_INSTANCE_KEY];
+    if (previous && previous.stop !== this.#stopActive) {
+      sc.getLogger().info('[soundcloud] Stopping a previous plugin instance that was still active.');
+      try {
+        previous.stop();
+      }
+      catch {
+        // Ignore
+      }
+    }
+    globalRegistry[ACTIVE_INSTANCE_KEY] = { stop: this.#stopActive };
+
     TokenRefresher.start();
     void fetchAccountName();
 
@@ -398,9 +422,17 @@ class ControllerSoundCloud {
     return libQ.resolve();
   }
 
-  onStop() {
+  // Stops what keeps running in the background. Also called by a newer instance.
+  #stopActive = () => {
     TokenRefresher.stop();
     this.#commandRouter.removePluginRestEndpoint?.({ endpoint: REST_ENDPOINT });
+  };
+
+  onStop() {
+    this.#stopActive();
+    if (globalRegistry[ACTIVE_INSTANCE_KEY]?.stop === this.#stopActive) {
+      delete globalRegistry[ACTIVE_INSTANCE_KEY];
+    }
     this.#commandRouter.volumioRemoveToBrowseSources('SoundCloud');
 
     return jsPromiseToKew((async ()=> {

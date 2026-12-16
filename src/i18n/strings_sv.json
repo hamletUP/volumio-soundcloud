@@ -44,5 +44,6 @@
   "SOUNDCLOUD_ERR_NO_TOKEN_FOUND": "Hittade ingen SoundCloud-inloggning bland {} cookies. Är du inloggad på soundcloud.com?",
   "SOUNDCLOUD_ERR_REFRESH_REJECTED": "SoundCloud-inloggningen har gått ut och kunde inte förnyas. Logga in igen i pluginets inställningar.",
   "SOUNDCLOUD_WARN_NO_REFRESH_TOKEN": "Ingen oauth_refresh_token angiven – inloggningen slutar fungera när oauth_token går ut (inom ett dygn).",
-  "SOUNDCLOUD_ERR_TOKEN_INVALID": "SoundCloud-inloggningen sparades, men SoundCloud godtog den inte. Kontrollera att du kopierade hela värdet för oauth_token."
+  "SOUNDCLOUD_ERR_TOKEN_INVALID": "SoundCloud-inloggningen sparades, men SoundCloud godtog den inte. Kontrollera att du kopierade hela värdet för oauth_token.",
+  "SOUNDCLOUD_STATUS_OK_RENEWS": "Inloggad som {}. Inloggningen förnyas automatiskt."
 }

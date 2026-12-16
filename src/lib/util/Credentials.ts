@@ -45,11 +45,15 @@ export interface BrowserCookie {
   value: string;
   domain?: string;
   httpOnly?: boolean;
+  // Seconds since epoch (chrome.cookies), if the cookie is not a session cookie.
+  expirationDate?: number;
 }
 
 export interface RecognizedCredentials {
   accessToken: string;
   accessTokenName: string;
+  // From the cookie's expiry, for tokens that are not JWTs (ms), else 0.
+  accessTokenExpiresAt: number;
   refreshToken: string;
   refreshTokenName: string;
   refreshTokenAlternatives: { name: string; value: string }[];
@@ -182,7 +186,7 @@ export function recognizeCookies(input: BrowserCookie[]): RecognizedCredentials 
       catch {
         // Keep as is
       }
-      return { name: c.name, value, raw: c.value, httpOnly: !!c.httpOnly };
+      return { name: c.name, value, raw: c.value, httpOnly: !!c.httpOnly, expirationDate: typeof c.expirationDate === 'number' ? c.expirationDate : null };
     });
 
   // Access token: the known name, else a JWT that looks like SoundCloud's
@@ -215,9 +219,12 @@ export function recognizeCookies(input: BrowserCookie[]): RecognizedCredentials 
   const tokenNames = new Set([ access.name, ...candidates.map((c) => c.name) ]);
   const extra = cookies.filter((c) => !tokenNames.has(c.name) && !/^oauth_/i.test(c.name));
 
+  const accessToken = access.value.replace(/^OAuth\s+/i, '');
+  const cookieExpiry = access.expirationDate && access.expirationDate > now ? Math.round(access.expirationDate * 1000) : 0;
   return {
-    accessToken: access.value.replace(/^OAuth\s+/i, ''),
+    accessToken,
     accessTokenName: access.name,
+    accessTokenExpiresAt: typeof getJWTClaims(accessToken).exp === 'number' ? 0 : cookieExpiry,
     refreshToken: candidates[0]?.value || '',
     refreshTokenName: candidates[0]?.name || '',
     refreshTokenAlternatives: candidates.slice(1).map((c) => ({ name: c.name, value: c.value })),
@@ -249,9 +256,23 @@ export function migrateLegacyConfig() {
   }
 }
 
+/**
+ * When the access token expires (ms), if known: the JWT's exp, else what was
+ * learned from the cookie or the token endpoint's expires_in. Null if unknown.
+ */
+export function getAccessTokenExpiry(): number | null {
+  const exp = getJWTClaims(sc.getConfigValue('accessToken')).exp;
+  if (typeof exp === 'number') {
+    return exp * 1000;
+  }
+  const stored = sc.getConfigValue('accessTokenExpiresAt');
+  return stored > 0 ? stored : null;
+}
+
 /** Stores new credentials (from the settings page or the browser extension). */
-export function storeCredentials(creds: CredentialsInput, refreshTokenAlternatives: string[] = []) {
+export function storeCredentials(creds: CredentialsInput, refreshTokenAlternatives: string[] = [], accessTokenExpiresAt = 0) {
   sc.setConfigValue('accessToken', creds.accessToken);
+  sc.setConfigValue('accessTokenExpiresAt', accessTokenExpiresAt);
   sc.setConfigValue('refreshToken', creds.refreshToken);
   sc.setConfigValue('refreshTokenAlternatives', refreshTokenAlternatives);
   sc.setConfigValue('cookie', creds.cookie);

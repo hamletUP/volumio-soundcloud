@@ -126,5 +126,6 @@
   "SOUNDCLOUD_ERR_NO_TOKEN_FOUND": "No SoundCloud login found among {} cookies. Are you signed in on soundcloud.com?",
   "SOUNDCLOUD_ERR_REFRESH_REJECTED": "SoundCloud login expired and could not be renewed. Please sign in again in the plugin settings.",
   "SOUNDCLOUD_WARN_NO_REFRESH_TOKEN": "No oauth_refresh_token given – the login will stop working when oauth_token expires (within a day).",
-  "SOUNDCLOUD_ERR_TOKEN_INVALID": "The SoundCloud login was saved, but SoundCloud did not accept it. Check that you copied the whole oauth_token value."
+  "SOUNDCLOUD_ERR_TOKEN_INVALID": "The SoundCloud login was saved, but SoundCloud did not accept it. Check that you copied the whole oauth_token value.",
+  "SOUNDCLOUD_STATUS_OK_RENEWS": "Signed in as {}. The login is renewed automatically."
 }

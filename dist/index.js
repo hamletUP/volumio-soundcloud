@@ -13,7 +13,7 @@ var __classPrivateFieldGet = (this && this.__classPrivateFieldGet) || function (
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
-var _ControllerSoundCloud_instances, _ControllerSoundCloud_context, _ControllerSoundCloud_config, _ControllerSoundCloud_commandRouter, _ControllerSoundCloud_browseController, _ControllerSoundCloud_searchController, _ControllerSoundCloud_playController, _ControllerSoundCloud_doGetUIConfig, _ControllerSoundCloud_formatTime, _ControllerSoundCloud_getAccountStatusText, _ControllerSoundCloud_getVolumioAddresses, _ControllerSoundCloud_onCredentialsChanged, _ControllerSoundCloud_configGetLocaleOptions, _ControllerSoundCloud_addToBrowseSources;
+var _ControllerSoundCloud_instances, _ControllerSoundCloud_context, _ControllerSoundCloud_config, _ControllerSoundCloud_commandRouter, _ControllerSoundCloud_browseController, _ControllerSoundCloud_searchController, _ControllerSoundCloud_playController, _ControllerSoundCloud_doGetUIConfig, _ControllerSoundCloud_formatTime, _ControllerSoundCloud_getAccountStatusText, _ControllerSoundCloud_getVolumioAddresses, _ControllerSoundCloud_onCredentialsChanged, _ControllerSoundCloud_configGetLocaleOptions, _ControllerSoundCloud_stopActive, _ControllerSoundCloud_addToBrowseSources;
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 const kew_1 = __importDefault(require("kew"));
@@ -33,6 +33,14 @@ const Credentials_1 = require("./lib/util/Credentials");
 const os_1 = __importDefault(require("os"));
 const fs_1 = __importDefault(require("fs"));
 const REST_ENDPOINT = 'soundcloud';
+/*
+ * Volumio keeps a plugin's instance after uninstalling it, and with the
+ * loader each (re)install gets its own copy of the modules. Make sure only
+ * one instance is active: a new one stops the previous one first, so two
+ * token refreshers never race for the same single-use refresh token.
+ */
+const ACTIVE_INSTANCE_KEY = Symbol.for('volumio.music_service.soundcloud.activeInstance');
+const globalRegistry = globalThis;
 class ControllerSoundCloud {
     constructor(context) {
         _ControllerSoundCloud_instances.add(this);
@@ -42,6 +50,11 @@ class ControllerSoundCloud {
         _ControllerSoundCloud_browseController.set(this, void 0);
         _ControllerSoundCloud_searchController.set(this, void 0);
         _ControllerSoundCloud_playController.set(this, void 0);
+        // Stops what keeps running in the background. Also called by a newer instance.
+        _ControllerSoundCloud_stopActive.set(this, () => {
+            TokenRefresher_1.default.stop();
+            __classPrivateFieldGet(this, _ControllerSoundCloud_commandRouter, "f").removePluginRestEndpoint?.({ endpoint: REST_ENDPOINT });
+        });
         __classPrivateFieldSet(this, _ControllerSoundCloud_context, context, "f");
         __classPrivateFieldSet(this, _ControllerSoundCloud_commandRouter, context.coreCommand, "f");
     }
@@ -111,7 +124,7 @@ class ControllerSoundCloud {
                 accessToken: recognized.accessToken,
                 refreshToken: recognized.refreshToken,
                 cookie: recognized.cookie
-            }, recognized.refreshTokenAlternatives.map((c) => c.value));
+            }, recognized.refreshTokenAlternatives.map((c) => c.value), recognized.accessTokenExpiresAt);
             SoundCloudContext_1.default.getLogger().info(`[soundcloud] Credentials received from browser extension: access token from cookie "${recognized.accessTokenName}", ` +
                 `refresh token from "${recognized.refreshTokenName || '-'}"` +
                 (recognized.refreshTokenAlternatives.length ? `, alternatives: ${recognized.refreshTokenAlternatives.map((c) => c.name).join(', ')}` : ''));
@@ -201,6 +214,17 @@ class ControllerSoundCloud {
         (0, Credentials_1.migrateLegacyConfig)();
         (0, Credentials_1.applyCredentials)();
         model_1.default.setLocale(SoundCloudContext_1.default.getConfigValue('locale'));
+        const previous = globalRegistry[ACTIVE_INSTANCE_KEY];
+        if (previous && previous.stop !== __classPrivateFieldGet(this, _ControllerSoundCloud_stopActive, "f")) {
+            SoundCloudContext_1.default.getLogger().info('[soundcloud] Stopping a previous plugin instance that was still active.');
+            try {
+                previous.stop();
+            }
+            catch {
+                // Ignore
+            }
+        }
+        globalRegistry[ACTIVE_INSTANCE_KEY] = { stop: __classPrivateFieldGet(this, _ControllerSoundCloud_stopActive, "f") };
         TokenRefresher_1.default.start();
         void (0, Credentials_1.fetchAccountName)();
         __classPrivateFieldGet(this, _ControllerSoundCloud_commandRouter, "f").addPluginRestEndpoint?.({
@@ -213,8 +237,10 @@ class ControllerSoundCloud {
         return kew_1.default.resolve();
     }
     onStop() {
-        TokenRefresher_1.default.stop();
-        __classPrivateFieldGet(this, _ControllerSoundCloud_commandRouter, "f").removePluginRestEndpoint?.({ endpoint: REST_ENDPOINT });
+        __classPrivateFieldGet(this, _ControllerSoundCloud_stopActive, "f").call(this);
+        if (globalRegistry[ACTIVE_INSTANCE_KEY]?.stop === __classPrivateFieldGet(this, _ControllerSoundCloud_stopActive, "f")) {
+            delete globalRegistry[ACTIVE_INSTANCE_KEY];
+        }
         __classPrivateFieldGet(this, _ControllerSoundCloud_commandRouter, "f").volumioRemoveToBrowseSources('SoundCloud');
         return (0, Misc_1.jsPromiseToKew)((async () => {
             await __classPrivateFieldGet(this, _ControllerSoundCloud_playController, "f")?.reset();
@@ -324,7 +350,7 @@ class ControllerSoundCloud {
         return defer.promise;
     }
 }
-_ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = new WeakMap(), _ControllerSoundCloud_commandRouter = new WeakMap(), _ControllerSoundCloud_browseController = new WeakMap(), _ControllerSoundCloud_searchController = new WeakMap(), _ControllerSoundCloud_playController = new WeakMap(), _ControllerSoundCloud_instances = new WeakSet(), _ControllerSoundCloud_doGetUIConfig = async function _ControllerSoundCloud_doGetUIConfig() {
+_ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = new WeakMap(), _ControllerSoundCloud_commandRouter = new WeakMap(), _ControllerSoundCloud_browseController = new WeakMap(), _ControllerSoundCloud_searchController = new WeakMap(), _ControllerSoundCloud_playController = new WeakMap(), _ControllerSoundCloud_stopActive = new WeakMap(), _ControllerSoundCloud_instances = new WeakSet(), _ControllerSoundCloud_doGetUIConfig = async function _ControllerSoundCloud_doGetUIConfig() {
     const langCode = __classPrivateFieldGet(this, _ControllerSoundCloud_commandRouter, "f").sharedVars.get('language_code');
     const _uiconf = await (0, Misc_1.kewToJSPromise)(__classPrivateFieldGet(this, _ControllerSoundCloud_commandRouter, "f").i18nJson(`${__dirname}/i18n/strings_${langCode}.json`, `${__dirname}/i18n/strings_en.json`, `${__dirname}/UIConfig.json`));
     const uiconf = UIConfigHelper_1.default.observe(_uiconf);
@@ -401,7 +427,9 @@ _ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = ne
         return SoundCloudContext_1.default.getI18n('SOUNDCLOUD_STATUS_REJECTED');
     }
     if (status.expiresAt === null) {
-        return SoundCloudContext_1.default.getI18n('SOUNDCLOUD_STATUS_OK_NO_EXPIRY', name);
+        return hasRefreshToken ?
+            SoundCloudContext_1.default.getI18n('SOUNDCLOUD_STATUS_OK_RENEWS', name)
+            : SoundCloudContext_1.default.getI18n('SOUNDCLOUD_STATUS_OK_NO_EXPIRY', name);
     }
     if (!hasRefreshToken) {
         return status.expiresAt < Date.now() ?

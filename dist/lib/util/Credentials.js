@@ -43,6 +43,7 @@ exports.getCookieValue = getCookieValue;
 exports.normalizeCredentials = normalizeCredentials;
 exports.recognizeCookies = recognizeCookies;
 exports.migrateLegacyConfig = migrateLegacyConfig;
+exports.getAccessTokenExpiry = getAccessTokenExpiry;
 exports.storeCredentials = storeCredentials;
 exports.applyCredentials = applyCredentials;
 exports.fetchAccountName = fetchAccountName;
@@ -198,7 +199,7 @@ function recognizeCookies(input) {
         catch {
             // Keep as is
         }
-        return { name: c.name, value, raw: c.value, httpOnly: !!c.httpOnly };
+        return { name: c.name, value, raw: c.value, httpOnly: !!c.httpOnly, expirationDate: typeof c.expirationDate === 'number' ? c.expirationDate : null };
     });
     // Access token: the known name, else a JWT that looks like SoundCloud's
     // (see isSoundCloudJWT). Never e.g. a third-party "access_token" JWT.
@@ -225,9 +226,12 @@ function recognizeCookies(input) {
     ].filter((c) => isCandidate(c) && !seen.has(c.name) && seen.add(c.name));
     const tokenNames = new Set([access.name, ...candidates.map((c) => c.name)]);
     const extra = cookies.filter((c) => !tokenNames.has(c.name) && !/^oauth_/i.test(c.name));
+    const accessToken = access.value.replace(/^OAuth\s+/i, '');
+    const cookieExpiry = access.expirationDate && access.expirationDate > now ? Math.round(access.expirationDate * 1000) : 0;
     return {
-        accessToken: access.value.replace(/^OAuth\s+/i, ''),
+        accessToken,
         accessTokenName: access.name,
+        accessTokenExpiresAt: typeof getJWTClaims(accessToken).exp === 'number' ? 0 : cookieExpiry,
         refreshToken: candidates[0]?.value || '',
         refreshTokenName: candidates[0]?.name || '',
         refreshTokenAlternatives: candidates.slice(1).map((c) => ({ name: c.name, value: c.value })),
@@ -257,9 +261,22 @@ function migrateLegacyConfig() {
         SoundCloudContext_1.default.saveConfig();
     }
 }
+/**
+ * When the access token expires (ms), if known: the JWT's exp, else what was
+ * learned from the cookie or the token endpoint's expires_in. Null if unknown.
+ */
+function getAccessTokenExpiry() {
+    const exp = getJWTClaims(SoundCloudContext_1.default.getConfigValue('accessToken')).exp;
+    if (typeof exp === 'number') {
+        return exp * 1000;
+    }
+    const stored = SoundCloudContext_1.default.getConfigValue('accessTokenExpiresAt');
+    return stored > 0 ? stored : null;
+}
 /** Stores new credentials (from the settings page or the browser extension). */
-function storeCredentials(creds, refreshTokenAlternatives = []) {
+function storeCredentials(creds, refreshTokenAlternatives = [], accessTokenExpiresAt = 0) {
     SoundCloudContext_1.default.setConfigValue('accessToken', creds.accessToken);
+    SoundCloudContext_1.default.setConfigValue('accessTokenExpiresAt', accessTokenExpiresAt);
     SoundCloudContext_1.default.setConfigValue('refreshToken', creds.refreshToken);
     SoundCloudContext_1.default.setConfigValue('refreshTokenAlternatives', refreshTokenAlternatives);
     SoundCloudContext_1.default.setConfigValue('cookie', creds.cookie);

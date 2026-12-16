@@ -11,6 +11,8 @@ export interface PluginConfigSchema {
   accessToken: PluginConfigSchemaEntry<string>;
   refreshToken: PluginConfigSchemaEntry<string>;
   refreshTokenAlternatives: PluginConfigSchemaEntry<string[], true>;
+  // Expiry of an access token that is not a JWT (ms since epoch), 0 = unknown.
+  accessTokenExpiresAt: PluginConfigSchemaEntry<number>;
   cookie: PluginConfigSchemaEntry<string>;
   locale: PluginConfigSchemaEntry<string>;
   itemsPerPage: PluginConfigSchemaEntry<number>;
@@ -30,6 +32,7 @@ export const PLUGIN_CONFIG_SCHEMA: PluginConfigSchema = {
   accessToken: { defaultValue: '', json: false },
   refreshToken: { defaultValue: '', json: false },
   refreshTokenAlternatives: { defaultValue: [], json: true },
+  accessTokenExpiresAt: { defaultValue: 0, json: false },
   cookie: { defaultValue: '', json: false },
   locale: { defaultValue: 'en', json: false },
   itemsPerPage: { defaultValue: 47, json: false },

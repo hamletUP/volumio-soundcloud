@@ -9,6 +9,7 @@ export interface PluginConfigSchema {
     accessToken: PluginConfigSchemaEntry<string>;
     refreshToken: PluginConfigSchemaEntry<string>;
     refreshTokenAlternatives: PluginConfigSchemaEntry<string[], true>;
+    accessTokenExpiresAt: PluginConfigSchemaEntry<number>;
     cookie: PluginConfigSchemaEntry<string>;
     locale: PluginConfigSchemaEntry<string>;
     itemsPerPage: PluginConfigSchemaEntry<number>;
