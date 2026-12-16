@@ -9,6 +9,7 @@ export interface PluginConfigSchemaEntry<T, U = false> {
 export interface PluginConfigSchema {
   credentialsType: PluginConfigSchemaEntry<'accessToken' | 'cookie'>;
   accessToken: PluginConfigSchemaEntry<string>;
+  refreshToken: PluginConfigSchemaEntry<string>;
   cookie: PluginConfigSchemaEntry<string>;
   locale: PluginConfigSchemaEntry<string>;
   itemsPerPage: PluginConfigSchemaEntry<number>;
@@ -26,6 +27,7 @@ export interface PluginConfigSchema {
 export const PLUGIN_CONFIG_SCHEMA: PluginConfigSchema = {
   credentialsType: { defaultValue: 'accessToken', json: false },
   accessToken: { defaultValue: '', json: false },
+  refreshToken: { defaultValue: '', json: false },
   cookie: { defaultValue: '', json: false },
   locale: { defaultValue: 'en', json: false },
   itemsPerPage: { defaultValue: 47, json: false },

@@ -23,6 +23,9 @@ DRM-ed streams are not supported at all.
 
 ### Changelog
 
+2.1.1
+- Renew the access token automatically. Since SoundCloud's new login flow, `oauth_token` is a JWT that expires within a day. Add a `Refresh Token` setting (value of the `oauth_refresh_token` cookie); in Cookie mode it is read from the cookie. The plugin refreshes the token shortly before it expires and stores the rotated (single-use) refresh token.
+
 2.1.0
 - Use `vlc` and `mpv` for playback + remove `longStreamFormat` config option. Primary streams are now HLS+AAC which play fine (with seeking) even for lengthy ones.
 - Add `cookie` config option, now required for "Add to play history" functionality.

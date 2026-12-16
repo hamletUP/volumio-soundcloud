@@ -14,6 +14,7 @@ import { type QueueItem } from './lib/controller/browse/view-handlers/Explodable
 import locales from './assets/locales.json';
 import Model from './lib/model';
 import UIConfigHelper from './lib/config/UIConfigHelper';
+import TokenRefresher from './lib/util/TokenRefresher';
 
 interface GotoParams extends QueueItem {
   type: 'album' | 'artist';
@@ -63,6 +64,7 @@ class ControllerSoundCloud {
       label: credentialsType === 'accessToken' ? sc.getI18n('SOUNDCLOUD_ACCESS_TOKEN') : sc.getI18n('SOUNDCLOUD_COOKIE')
     };
     generalUIConf.content.accessToken.value = accessToken;
+    generalUIConf.content.refreshToken.value = sc.getConfigValue('refreshToken');
     generalUIConf.content.cookie.value = cookie;
     generalUIConf.content.locale.value = localeOptions.selected;
     generalUIConf.content.locale.options = localeOptions.options;
@@ -112,17 +114,21 @@ class ControllerSoundCloud {
     const newCredentialsType = data['credentialsType'].value;
     const oldAccessToken = sc.getConfigValue('accessToken');
     const newAccessToken = data['accessToken'].trim();
+    const oldRefreshToken = sc.getConfigValue('refreshToken');
+    const newRefreshToken = (data['refreshToken'] || '').trim();
     const oldCookie = sc.getConfigValue('cookie');
     const newCookie = data['cookie'].trim();
     const oldLocale = sc.getConfigValue('locale');
     const newLocale = data['locale'].value;
     const credentialsTypeChanged = oldCredentialsType !== newCredentialsType;
     const accessTokenChanged = oldAccessToken !== newAccessToken;
+    const refreshTokenChanged = oldRefreshToken !== newRefreshToken;
     const cookieChanged = oldCookie !== newCookie;
     const localeChanged = oldLocale !== newLocale;
 
     sc.setConfigValue('credentialsType', newCredentialsType);
     sc.setConfigValue('accessToken', newAccessToken);
+    sc.setConfigValue('refreshToken', newRefreshToken);
     sc.setConfigValue('cookie', newCookie);
     sc.setConfigValue('locale', newLocale);
     sc.setConfigValue('itemsPerPage', itemsPerPage);
@@ -149,6 +155,14 @@ class ControllerSoundCloud {
     else if (newCredentialsType === 'cookie' && (credentialsTypeChanged || cookieChanged)) {
       Model.setCookie(newCookie);
       sc.refreshUIConfig();
+    }
+
+    if (credentialsTypeChanged ||
+      (newCredentialsType === 'accessToken' && (accessTokenChanged || refreshTokenChanged)) ||
+      (newCredentialsType === 'cookie' && cookieChanged)
+    ) {
+      sc.saveConfig();
+      TokenRefresher.start();
     }
 
     sc.toast('success', sc.getI18n('SOUNDCLOUD_SETTINGS_SAVED'));
@@ -244,12 +258,15 @@ class ControllerSoundCloud {
 
     Model.setLocale(sc.getConfigValue('locale'));
 
+    TokenRefresher.start();
+
     this.#addToBrowseSources();
 
     return libQ.resolve();
   }
 
   onStop() {
+    TokenRefresher.stop();
     this.#commandRouter.volumioRemoveToBrowseSources('SoundCloud');
 
     return jsPromiseToKew((async ()=> {

@@ -28,6 +28,7 @@ const Misc_1 = require("./lib/util/Misc");
 const locales_json_1 = __importDefault(require("./assets/locales.json"));
 const model_1 = __importDefault(require("./lib/model"));
 const UIConfigHelper_1 = __importDefault(require("./lib/config/UIConfigHelper"));
+const TokenRefresher_1 = __importDefault(require("./lib/util/TokenRefresher"));
 class ControllerSoundCloud {
     constructor(context) {
         _ControllerSoundCloud_instances.add(this);
@@ -67,16 +68,20 @@ class ControllerSoundCloud {
         const newCredentialsType = data['credentialsType'].value;
         const oldAccessToken = SoundCloudContext_1.default.getConfigValue('accessToken');
         const newAccessToken = data['accessToken'].trim();
+        const oldRefreshToken = SoundCloudContext_1.default.getConfigValue('refreshToken');
+        const newRefreshToken = (data['refreshToken'] || '').trim();
         const oldCookie = SoundCloudContext_1.default.getConfigValue('cookie');
         const newCookie = data['cookie'].trim();
         const oldLocale = SoundCloudContext_1.default.getConfigValue('locale');
         const newLocale = data['locale'].value;
         const credentialsTypeChanged = oldCredentialsType !== newCredentialsType;
         const accessTokenChanged = oldAccessToken !== newAccessToken;
+        const refreshTokenChanged = oldRefreshToken !== newRefreshToken;
         const cookieChanged = oldCookie !== newCookie;
         const localeChanged = oldLocale !== newLocale;
         SoundCloudContext_1.default.setConfigValue('credentialsType', newCredentialsType);
         SoundCloudContext_1.default.setConfigValue('accessToken', newAccessToken);
+        SoundCloudContext_1.default.setConfigValue('refreshToken', newRefreshToken);
         SoundCloudContext_1.default.setConfigValue('cookie', newCookie);
         SoundCloudContext_1.default.setConfigValue('locale', newLocale);
         SoundCloudContext_1.default.setConfigValue('itemsPerPage', itemsPerPage);
@@ -99,6 +104,12 @@ class ControllerSoundCloud {
         else if (newCredentialsType === 'cookie' && (credentialsTypeChanged || cookieChanged)) {
             model_1.default.setCookie(newCookie);
             SoundCloudContext_1.default.refreshUIConfig();
+        }
+        if (credentialsTypeChanged ||
+            (newCredentialsType === 'accessToken' && (accessTokenChanged || refreshTokenChanged)) ||
+            (newCredentialsType === 'cookie' && cookieChanged)) {
+            SoundCloudContext_1.default.saveConfig();
+            TokenRefresher_1.default.start();
         }
         SoundCloudContext_1.default.toast('success', SoundCloudContext_1.default.getI18n('SOUNDCLOUD_SETTINGS_SAVED'));
     }
@@ -161,10 +172,12 @@ class ControllerSoundCloud {
             }
         }
         model_1.default.setLocale(SoundCloudContext_1.default.getConfigValue('locale'));
+        TokenRefresher_1.default.start();
         __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_addToBrowseSources).call(this);
         return kew_1.default.resolve();
     }
     onStop() {
+        TokenRefresher_1.default.stop();
         __classPrivateFieldGet(this, _ControllerSoundCloud_commandRouter, "f").volumioRemoveToBrowseSources('SoundCloud');
         return (0, Misc_1.jsPromiseToKew)((async () => {
             await __classPrivateFieldGet(this, _ControllerSoundCloud_playController, "f")?.reset();
@@ -291,6 +304,7 @@ _ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = ne
         label: credentialsType === 'accessToken' ? SoundCloudContext_1.default.getI18n('SOUNDCLOUD_ACCESS_TOKEN') : SoundCloudContext_1.default.getI18n('SOUNDCLOUD_COOKIE')
     };
     generalUIConf.content.accessToken.value = accessToken;
+    generalUIConf.content.refreshToken.value = SoundCloudContext_1.default.getConfigValue('refreshToken');
     generalUIConf.content.cookie.value = cookie;
     generalUIConf.content.locale.value = localeOptions.selected;
     generalUIConf.content.locale.options = localeOptions.options;

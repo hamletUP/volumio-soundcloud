@@ -10,6 +10,7 @@ export type UIConfigSectionContentKeyOf<K extends UIConfigSectionKey> =
   K extends 'section_general' ?
     'credentialsType' | 
     'accessToken' | 
+    'refreshToken' | 
     'accessTokenGuide' | 
     'cookie' | 
     'cookieGuide' | 
@@ -35,6 +36,7 @@ export type UIConfigElementOf<K extends UIConfigSectionKey, C extends UIConfigSe
   K extends 'section_general' ? (
     C extends 'credentialsType' ? UIConfigSelect<K> :
     C extends 'accessToken' ? UIConfigInput<K, 'text'> :
+    C extends 'refreshToken' ? UIConfigInput<K, 'text'> :
     C extends 'accessTokenGuide' ? UIConfigButton<K> :
     C extends 'cookie' ? UIConfigInput<K, 'text'> :
     C extends 'cookieGuide' ? UIConfigButton<K> :

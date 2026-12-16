@@ -18,6 +18,7 @@
         "data": [
           "credentialsType",
           "accessToken",
+          "refreshToken",
           "cookie",
           "locale",
           "itemsPerPage",
@@ -52,6 +53,18 @@
           "type": "text",
           "label": "TRANSLATE.SOUNDCLOUD_ACCESS_TOKEN",
           "doc": "TRANSLATE.SOUNDCLOUD_DOC_ACCESS_TOKEN",
+          "value": "",
+          "visibleIf": {
+            "field": "credentialsType",
+            "value": "accessToken"
+          }
+        },
+        {
+          "id": "refreshToken",
+          "element": "input",
+          "type": "text",
+          "label": "TRANSLATE.SOUNDCLOUD_REFRESH_TOKEN",
+          "doc": "TRANSLATE.SOUNDCLOUD_DOC_REFRESH_TOKEN",
           "value": "",
           "visibleIf": {
             "field": "credentialsType",
