@@ -65,17 +65,42 @@ class ControllerSoundCloud {
             throw error;
         });
     }
+    /**
+     * The fields are shown empty (saved values are never sent to the browser),
+     * so an empty field means "keep what is saved". oauth_token and
+     * oauth_refresh_token belong together: entering a new oauth_token replaces
+     * both. Signing out is done with the Sign out button.
+     */
     configSaveCredentials(data) {
-        const creds = (0, Credentials_1.normalizeCredentials)({
+        const entered = (0, Credentials_1.normalizeCredentials)({
             accessToken: data['accessToken'] || '',
             refreshToken: data['refreshToken'] || '',
             cookie: data['cookie'] || ''
         });
-        (0, Credentials_1.storeCredentials)(creds);
-        if (!creds.accessToken) {
-            SoundCloudContext_1.default.toast('success', SoundCloudContext_1.default.getI18n('SOUNDCLOUD_SIGNED_OUT'));
+        const saved = {
+            accessToken: SoundCloudContext_1.default.getConfigValue('accessToken'),
+            refreshToken: SoundCloudContext_1.default.getConfigValue('refreshToken'),
+            cookie: SoundCloudContext_1.default.getConfigValue('cookie')
+        };
+        let creds;
+        if (entered.accessToken) {
+            // New login: the pair is replaced, extra cookies only if given.
+            creds = { accessToken: entered.accessToken, refreshToken: entered.refreshToken, cookie: entered.cookie || saved.cookie };
         }
-        __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_onCredentialsChanged).call(this, !!creds.accessToken);
+        else if (entered.refreshToken || entered.cookie) {
+            // Adding to the saved login.
+            creds = { accessToken: saved.accessToken, refreshToken: entered.refreshToken || saved.refreshToken, cookie: entered.cookie || saved.cookie };
+        }
+        else {
+            SoundCloudContext_1.default.toast('info', SoundCloudContext_1.default.getI18n('SOUNDCLOUD_NOTHING_CHANGED'));
+            return;
+        }
+        if (!creds.accessToken) {
+            SoundCloudContext_1.default.toast('warning', SoundCloudContext_1.default.getI18n('SOUNDCLOUD_ERR_NO_ACCESS_TOKEN'));
+            return;
+        }
+        (0, Credentials_1.storeCredentials)(creds);
+        __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_onCredentialsChanged).call(this, true);
     }
     configRefreshNow() {
         void TokenRefresher_1.default.refresh().then((ok) => {
@@ -376,10 +401,19 @@ _ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = ne
     extensionUIConf.content.extensionVolumioAddress.description = ips.length > 0 ?
         SoundCloudContext_1.default.getI18n('SOUNDCLOUD_DESC_EXTENSION_ADDRESS', ips.map((ip) => `http://${ip}`).join(', '))
         : SoundCloudContext_1.default.getI18n('SOUNDCLOUD_DESC_EXTENSION_ADDRESS_NO_IP');
-    // Manual sign-in
-    manualUIConf.content.accessToken.value = accessToken;
-    manualUIConf.content.refreshToken.value = refreshToken;
-    manualUIConf.content.cookie.value = cookie;
+    // Manual sign-in. Saved values are never sent to the browser: anyone on the
+    // network (and possibly web pages, Volumio's API allows any origin) can
+    // read this page's data. The fields stay empty; a placeholder says what is
+    // saved, and saving with empty fields keeps it.
+    const savedHint = (value) => value ?
+        SoundCloudContext_1.default.getI18n('SOUNDCLOUD_SAVED_VALUE', value.length > 12 ? value.slice(-4) : '••••')
+        : '';
+    manualUIConf.content.accessToken.value = '';
+    manualUIConf.content.accessToken.attributes = [{ placeholder: savedHint(accessToken) }];
+    manualUIConf.content.refreshToken.value = '';
+    manualUIConf.content.refreshToken.attributes = [{ placeholder: savedHint(refreshToken) }];
+    manualUIConf.content.cookie.value = '';
+    manualUIConf.content.cookie.attributes = [{ placeholder: cookie ? SoundCloudContext_1.default.getI18n('SOUNDCLOUD_SAVED_COOKIES', (0, Credentials_1.getCookieNames)(cookie).join(', ')) : '' }];
     // General
     const localeOptions = __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_configGetLocaleOptions).call(this);
     generalUIConf.content.locale.value = localeOptions.selected;

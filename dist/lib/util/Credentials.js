@@ -36,10 +36,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.REFRESH_COOKIE = exports.TOKEN_COOKIE = void 0;
+exports.EXTRA_COOKIES = exports.REFRESH_COOKIE = exports.TOKEN_COOKIE = void 0;
 exports.getJWTClaims = getJWTClaims;
 exports.isSoundCloudJWT = isSoundCloudJWT;
 exports.getCookieValue = getCookieValue;
+exports.keepExtraCookies = keepExtraCookies;
+exports.getCookieNames = getCookieNames;
 exports.normalizeCredentials = normalizeCredentials;
 exports.recognizeCookies = recognizeCookies;
 exports.migrateLegacyConfig = migrateLegacyConfig;
@@ -76,8 +78,15 @@ const model_1 = __importStar(require("../model"));
  */
 exports.TOKEN_COOKIE = 'oauth_token';
 exports.REFRESH_COOKIE = 'oauth_refresh_token';
-// Cookies used by "Add to play history"; kept first if the cookie string must be cut.
-const EVENT_COOKIES = ['sc_anonymous_id', 'sc_session', 'sc_tracking_user_id'];
+/*
+ * The only other cookies that are stored: what "Add to play history" needs
+ * (soundcloud-fetch's EventTracking reads the three sc_* cookies and fetches
+ * soundcloud.com with the cookie string to get an analytics id; datadome is
+ * SoundCloud's bot protection for that page request). None of them is a
+ * login credential. Session cookies that can create new logins (such as
+ * connect_session) are never stored.
+ */
+exports.EXTRA_COOKIES = ['sc_anonymous_id', 'sc_session', 'sc_tracking_user_id', 'datadome'];
 const MAX_EXTRA_COOKIE_LENGTH = 8192;
 const MAX_COOKIE_VALUE_LENGTH = 4096;
 function getJWTClaims(token) {
@@ -125,17 +134,18 @@ function getCookieValue(cookie, name) {
         return entry.value;
     }
 }
-function removeCookies(cookie, names) {
-    return splitCookie(cookie)
-        .filter((p) => !names.includes(p.name))
-        .map((p) => `${p.name}=${p.value}`)
-        .join('; ');
+/** Keeps only the EXTRA_COOKIES of a cookie string (values unchanged). */
+function keepExtraCookies(cookie) {
+    return buildExtraCookie(splitCookie(cookie || ''));
+}
+/** Names of the cookies in a cookie string, for display without values. */
+function getCookieNames(cookie) {
+    return splitCookie(cookie || '').map((p) => p.name);
 }
 function buildExtraCookie(cookies) {
-    const ordered = [
-        ...cookies.filter((c) => EVENT_COOKIES.includes(c.name)),
-        ...cookies.filter((c) => !EVENT_COOKIES.includes(c.name))
-    ];
+    const ordered = exports.EXTRA_COOKIES
+        .map((name) => cookies.find((c) => c.name === name))
+        .filter((c) => !!c);
     const parts = [];
     let length = 0;
     for (const c of ordered) {
@@ -153,7 +163,8 @@ function buildExtraCookie(cookies) {
  * - strips "OAuth " prefixes, quotes and "name=" prefixes from the token fields;
  * - takes oauth_token / oauth_refresh_token from a pasted cookie string when the
  *   token fields are empty (or hold the whole cookie string);
- * - stores the cookie string without those two, so stale copies are never sent.
+ * - keeps only EXTRA_COOKIES of the cookie string, so neither the tokens nor any
+ *   other session cookie is stored there.
  */
 function normalizeCredentials(input) {
     const clean = (value, name) => {
@@ -179,7 +190,7 @@ function normalizeCredentials(input) {
     return {
         accessToken,
         refreshToken,
-        cookie: removeCookies(cookie, [exports.TOKEN_COOKIE, exports.REFRESH_COOKIE])
+        cookie: keepExtraCookies(cookie)
     };
 }
 /**
@@ -222,10 +233,11 @@ function recognizeCookies(input) {
     const candidates = [
         ...cookies.filter((c) => c.name === exports.REFRESH_COOKIE),
         ...cookies.filter((c) => /refresh/i.test(c.name)),
-        ...cookies.filter((c) => c.httpOnly && /oauth|auth|token/i.test(c.name))
+        // Renamed refresh cookie: HttpOnly and SoundCloud-looking. Never third-party
+        // cookies, which would otherwise be sent to SoundCloud's token endpoint.
+        ...cookies.filter((c) => c.httpOnly && /^(oauth|sc_|soundcloud)/i.test(c.name) && !exports.EXTRA_COOKIES.includes(c.name))
     ].filter((c) => isCandidate(c) && !seen.has(c.name) && seen.add(c.name));
-    const tokenNames = new Set([access.name, ...candidates.map((c) => c.name)]);
-    const extra = cookies.filter((c) => !tokenNames.has(c.name) && !/^oauth_/i.test(c.name));
+    const extra = cookies.filter((c) => exports.EXTRA_COOKIES.includes(c.name));
     const accessToken = access.value.replace(/^OAuth\s+/i, '');
     const cookieExpiry = access.expirationDate && access.expirationDate > now ? Math.round(access.expirationDate * 1000) : 0;
     return {
@@ -241,7 +253,8 @@ function recognizeCookies(input) {
 }
 /**
  * Converts configs from 2.1.0 and earlier (Cookie mode with the token inside
- * the cookie string) to the current layout.
+ * the cookie string) to the current layout, and removes cookies stored by
+ * 2.2.0-2.3.4 that are no longer kept (only EXTRA_COOKIES are).
  */
 function migrateLegacyConfig() {
     const current = {

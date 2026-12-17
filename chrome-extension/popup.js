@@ -1,7 +1,7 @@
 /* global chrome, ScVolumio */
 'use strict';
 
-const { DEFAULT_URL, normalizeUrl, loginInfo, cookieUrl, callVolumio, VolumioError } = ScVolumio;
+const { DEFAULT_URL, normalizeUrl, loginInfo, selectCookies, isLocalAddress, getVolumioDeviceId, cookieUrl, callVolumio, VolumioError } = ScVolumio;
 const t = (key, ...subs) => chrome.i18n.getMessage(key, subs.map(String)) || key;
 const $ = (id) => document.getElementById(id);
 
@@ -9,7 +9,15 @@ const state = {
   volumioUrl: '',
   volumioOk: false,
   soundCloudOk: false,
-  handedOver: false
+  handedOver: false,
+  // Non-local address the user clicked Save for once; a second click confirms.
+  pendingNonLocalUrl: '',
+  // Non-local address the user has confirmed.
+  confirmedNonLocalUrl: '',
+  // Volumio device the extension was first used with: { id, name }.
+  pinnedDevice: null,
+  // Device id seen now, when it differs from pinnedDevice.
+  otherDevice: null
 };
 
 function setStatus(id, text, kind) {
@@ -77,11 +85,39 @@ async function hasPermission(url) {
   return chrome.permissions.contains({ origins: [ url + '/*' ] });
 }
 
+/**
+ * Checks that the address is Volumio's device the extension was first used
+ * with. Pins it the first time. Protects against sending the login to the
+ * wrong device after an address change (e.g. another device got the IP).
+ */
+async function checkDevice() {
+  const device = await getVolumioDeviceId(state.volumioUrl);
+  state.otherDevice = null;
+  if (!device) {
+    return true; // Older Volumio without device id: nothing to compare.
+  }
+  if (!state.pinnedDevice) {
+    state.pinnedDevice = device;
+    await chrome.storage.local.set({ pinnedDevice: device });
+    return true;
+  }
+  if (state.pinnedDevice.id === device.id) {
+    return true;
+  }
+  state.otherDevice = device;
+  return false;
+}
+
 async function checkVolumio() {
   state.volumioOk = false;
+  $('trustDevice').hidden = true;
   updateSendButton();
   if (!state.volumioUrl) {
     setStatus('volumioStatus', t('enterAddress'), 'warn');
+    return;
+  }
+  if (!isLocalAddress(state.volumioUrl) && state.confirmedNonLocalUrl !== state.volumioUrl) {
+    setStatus('volumioStatus', t('nonLocalAddress'), 'err');
     return;
   }
   if (!await hasPermission(state.volumioUrl)) {
@@ -91,6 +127,11 @@ async function checkVolumio() {
   setStatus('volumioStatus', t('connecting'));
   try {
     const info = await callVolumio(state.volumioUrl, { action: 'ping' });
+    if (!await checkDevice()) {
+      setStatus('volumioStatus', t('otherDevice', state.otherDevice.name || '?', state.pinnedDevice.name || '?'), 'err');
+      $('trustDevice').hidden = false;
+      return;
+    }
     state.volumioOk = true;
     setStatus('volumioStatus', t('volumioConnected', info && info.version ? info.version : '?') + ' ' + describeVolumioLogin(info), 'ok');
   }
@@ -107,6 +148,19 @@ async function saveUrl() {
     return;
   }
   $('volumioUrl').value = url;
+  if (!isLocalAddress(url) && state.confirmedNonLocalUrl !== url) {
+    if (state.pendingNonLocalUrl !== url) {
+      // First click: warn. A second click on Save confirms.
+      state.pendingNonLocalUrl = url;
+      setStatus('volumioStatus', t('nonLocalConfirm'), 'err');
+      $('saveUrl').textContent = t('saveAnyway');
+      return;
+    }
+    state.confirmedNonLocalUrl = url;
+    await chrome.storage.local.set({ confirmedNonLocalUrl: url });
+  }
+  state.pendingNonLocalUrl = '';
+  $('saveUrl').textContent = t('saveAndTest');
   // Must run in the click handler: Chrome asks the user for access to this address.
   const granted = await chrome.permissions.request({ origins: [ url + '/*' ] });
   if (!granted) {
@@ -133,7 +187,13 @@ async function send() {
   $('send').disabled = true;
   setStatus('sendStatus', t('sending'));
   try {
-    const cookies = (await getSoundCloudCookies()).map((c) => ({
+    // Re-check right before sending that this is still the same Volumio.
+    if (!await checkDevice()) {
+      await checkVolumio();
+      setStatus('sendStatus', t('notSentOtherDevice'), 'err');
+      return;
+    }
+    const cookies = selectCookies(await getSoundCloudCookies()).map((c) => ({
       name: c.name,
       value: c.value,
       domain: c.domain,
@@ -172,12 +232,25 @@ async function init() {
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     el.textContent = t(el.getAttribute('data-i18n'));
   });
-  const stored = await chrome.storage.local.get({ volumioUrl: '', handOver: true });
+  const stored = await chrome.storage.local.get({ volumioUrl: '', handOver: true, confirmedNonLocalUrl: '', pinnedDevice: null });
   state.volumioUrl = stored.volumioUrl;
+  state.confirmedNonLocalUrl = stored.confirmedNonLocalUrl;
+  state.pinnedDevice = stored.pinnedDevice;
   $('volumioUrl').value = stored.volumioUrl || DEFAULT_URL;
   $('handOver').checked = stored.handOver;
 
   $('saveUrl').addEventListener('click', saveUrl);
+  $('volumioUrl').addEventListener('input', () => {
+    state.pendingNonLocalUrl = '';
+    $('saveUrl').textContent = t('saveAndTest');
+  });
+  $('trustDevice').addEventListener('click', async () => {
+    if (state.otherDevice) {
+      state.pinnedDevice = state.otherDevice;
+      await chrome.storage.local.set({ pinnedDevice: state.otherDevice });
+      await checkVolumio();
+    }
+  });
   $('volumioUrl').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       saveUrl();

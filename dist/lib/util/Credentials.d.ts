@@ -25,6 +25,7 @@
  */
 export declare const TOKEN_COOKIE = "oauth_token";
 export declare const REFRESH_COOKIE = "oauth_refresh_token";
+export declare const EXTRA_COOKIES: string[];
 export interface CredentialsInput {
     accessToken: string;
     refreshToken: string;
@@ -57,12 +58,17 @@ export declare function getJWTClaims(token: string): Record<string, any>;
  */
 export declare function isSoundCloudJWT(claims: Record<string, any>): boolean;
 export declare function getCookieValue(cookie: string, name: string): string;
+/** Keeps only the EXTRA_COOKIES of a cookie string (values unchanged). */
+export declare function keepExtraCookies(cookie: string): string;
+/** Names of the cookies in a cookie string, for display without values. */
+export declare function getCookieNames(cookie: string): string[];
 /**
  * Cleans up what the user pasted in the manual sign-in fields:
  * - strips "OAuth " prefixes, quotes and "name=" prefixes from the token fields;
  * - takes oauth_token / oauth_refresh_token from a pasted cookie string when the
  *   token fields are empty (or hold the whole cookie string);
- * - stores the cookie string without those two, so stale copies are never sent.
+ * - keeps only EXTRA_COOKIES of the cookie string, so neither the tokens nor any
+ *   other session cookie is stored there.
  */
 export declare function normalizeCredentials(input: CredentialsInput): CredentialsInput;
 /**
@@ -72,7 +78,8 @@ export declare function normalizeCredentials(input: CredentialsInput): Credentia
 export declare function recognizeCookies(input: BrowserCookie[]): RecognizedCredentials | null;
 /**
  * Converts configs from 2.1.0 and earlier (Cookie mode with the token inside
- * the cookie string) to the current layout.
+ * the cookie string) to the current layout, and removes cookies stored by
+ * 2.2.0-2.3.4 that are no longer kept (only EXTRA_COOKIES are).
  */
 export declare function migrateLegacyConfig(): void;
 /**

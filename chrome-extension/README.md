@@ -23,10 +23,16 @@ Works the same in Edge and Brave. The extension stays installed after restarting
 
 With **Hand the login over** checked (default), the extension removes the browser's copy of the tokens it sent and reloads open SoundCloud tabs. SoundCloud's refresh token can only be used once, so the browser and Volumio must not keep the same login. soundcloud.com then signs the browser in again by itself with a new, separate login, so you normally stay signed in.
 
-## Permissions
+## Permissions and what is sent
 
-- `cookies` + `https://*.soundcloud.com/*`: read soundcloud.com cookies (including the HttpOnly `oauth_refresh_token`) and remove the handed-over ones.
-- Access to the Volumio address you enter (asked for at runtime).
-- `storage`: remembers the Volumio address.
+- `cookies` + `https://*.soundcloud.com/*`: read soundcloud.com cookies (including the HttpOnly `oauth_refresh_token`) and remove the handed-over ones. It cannot read cookies of other sites.
+- Access to the Volumio address you enter (asked for at runtime, per address).
+- `storage`: remembers the Volumio address and which Volumio device it was first used with.
 
-The cookies are sent only to the Volumio address you enter (`POST /api/v1/pluginEndpoint`). Volumio itself has no authentication, so anyone on your network can use that endpoint, just like the rest of Volumio.
+Sent to Volumio (`POST /api/v1/pluginEndpoint`) and nowhere else: the login cookies (`oauth_*`, cookies named `*refresh*`, SoundCloud-looking JWTs, HttpOnly `sc_*`/`soundcloud*` cookies in case SoundCloud renames them) and the cookies play history needs (`sc_anonymous_id`, `sc_session`, `sc_tracking_user_id`, `datadome`). Not sent: session cookies such as `connect_session`, consent, tracking and third-party cookies.
+
+Safeguards:
+- An address outside your local network (not `*.local`, a name without a dot, or a private/loopback IP address) needs an extra confirmation, since whoever receives the login gets access to your SoundCloud account.
+- The first time, the extension remembers Volumio's device id (`/api/v1/getSystemInfo`). If the address later answers as a different device - for example after another device got the IP address - nothing is sent until you confirm. This protects against mistakes; it is not a defense against a hostile device on your own network, which could copy the id.
+
+Volumio itself has no authentication and uses plain HTTP, so use a network you trust.

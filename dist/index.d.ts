@@ -7,6 +7,12 @@ declare class ControllerSoundCloud {
     #private;
     constructor(context: any);
     getUIConfig(): any;
+    /**
+     * The fields are shown empty (saved values are never sent to the browser),
+     * so an empty field means "keep what is saved". oauth_token and
+     * oauth_refresh_token belong together: entering a new oauth_token replaces
+     * both. Signing out is done with the Sign out button.
+     */
     configSaveCredentials(data: any): void;
     configRefreshNow(): void;
     configSignOut(): void;

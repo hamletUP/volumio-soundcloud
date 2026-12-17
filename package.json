@@ -1,6 +1,6 @@
 {
   "name": "soundcloud",
-  "version": "2.3.4",
+  "version": "2.3.5",
   "description": "Browse and play SoundCloud tracks",
   "main": "./dist/loader.js",
   "scripts": {

@@ -15,7 +15,7 @@ import locales from './assets/locales.json';
 import Model from './lib/model';
 import UIConfigHelper from './lib/config/UIConfigHelper';
 import TokenRefresher from './lib/util/TokenRefresher';
-import { applyCredentials, type BrowserCookie, fetchAccountName, migrateLegacyConfig, normalizeCredentials, recognizeCookies, storeCredentials } from './lib/util/Credentials';
+import { applyCredentials, type BrowserCookie, fetchAccountName, getCookieNames, migrateLegacyConfig, normalizeCredentials, recognizeCookies, storeCredentials } from './lib/util/Credentials';
 import os from 'os';
 import fs from 'fs';
 
@@ -90,10 +90,19 @@ class ControllerSoundCloud {
       sc.getI18n('SOUNDCLOUD_DESC_EXTENSION_ADDRESS', ips.map((ip) => `http://${ip}`).join(', '))
       : sc.getI18n('SOUNDCLOUD_DESC_EXTENSION_ADDRESS_NO_IP');
 
-    // Manual sign-in
-    manualUIConf.content.accessToken.value = accessToken;
-    manualUIConf.content.refreshToken.value = refreshToken;
-    manualUIConf.content.cookie.value = cookie;
+    // Manual sign-in. Saved values are never sent to the browser: anyone on the
+    // network (and possibly web pages, Volumio's API allows any origin) can
+    // read this page's data. The fields stay empty; a placeholder says what is
+    // saved, and saving with empty fields keeps it.
+    const savedHint = (value: string) => value ?
+      sc.getI18n('SOUNDCLOUD_SAVED_VALUE', value.length > 12 ? value.slice(-4) : '••••')
+      : '';
+    manualUIConf.content.accessToken.value = '';
+    manualUIConf.content.accessToken.attributes = [ { placeholder: savedHint(accessToken) } ];
+    manualUIConf.content.refreshToken.value = '';
+    manualUIConf.content.refreshToken.attributes = [ { placeholder: savedHint(refreshToken) } ];
+    manualUIConf.content.cookie.value = '';
+    manualUIConf.content.cookie.attributes = [ { placeholder: cookie ? sc.getI18n('SOUNDCLOUD_SAVED_COOKIES', getCookieNames(cookie).join(', ')) : '' } ];
 
     // General
     const localeOptions = this.#configGetLocaleOptions();
@@ -205,17 +214,42 @@ class ControllerSoundCloud {
     })();
   }
 
+  /**
+   * The fields are shown empty (saved values are never sent to the browser),
+   * so an empty field means "keep what is saved". oauth_token and
+   * oauth_refresh_token belong together: entering a new oauth_token replaces
+   * both. Signing out is done with the Sign out button.
+   */
   configSaveCredentials(data: any) {
-    const creds = normalizeCredentials({
+    const entered = normalizeCredentials({
       accessToken: data['accessToken'] || '',
       refreshToken: data['refreshToken'] || '',
       cookie: data['cookie'] || ''
     });
-    storeCredentials(creds);
-    if (!creds.accessToken) {
-      sc.toast('success', sc.getI18n('SOUNDCLOUD_SIGNED_OUT'));
+    const saved = {
+      accessToken: sc.getConfigValue('accessToken'),
+      refreshToken: sc.getConfigValue('refreshToken'),
+      cookie: sc.getConfigValue('cookie')
+    };
+    let creds;
+    if (entered.accessToken) {
+      // New login: the pair is replaced, extra cookies only if given.
+      creds = { accessToken: entered.accessToken, refreshToken: entered.refreshToken, cookie: entered.cookie || saved.cookie };
     }
-    this.#onCredentialsChanged(!!creds.accessToken);
+    else if (entered.refreshToken || entered.cookie) {
+      // Adding to the saved login.
+      creds = { accessToken: saved.accessToken, refreshToken: entered.refreshToken || saved.refreshToken, cookie: entered.cookie || saved.cookie };
+    }
+    else {
+      sc.toast('info', sc.getI18n('SOUNDCLOUD_NOTHING_CHANGED'));
+      return;
+    }
+    if (!creds.accessToken) {
+      sc.toast('warning', sc.getI18n('SOUNDCLOUD_ERR_NO_ACCESS_TOKEN'));
+      return;
+    }
+    storeCredentials(creds);
+    this.#onCredentialsChanged(true);
   }
 
   configRefreshNow() {

@@ -48,7 +48,7 @@ The [`chrome-extension`](chrome-extension) folder contains a small extension tha
 
 By default the extension then removes the browser's copy of the two tokens and reloads open SoundCloud tabs. Reason: the refresh token can only be used once, so the browser and Volumio must not share the same login. soundcloud.com then creates a new, separate login for the browser from its own session (`connect_session`), so you normally stay signed in, and Volumio and the browser each renew their own login (verified Dec 2026).
 
-The extension sends the soundcloud.com cookies to the plugin (`POST /api/v1/pluginEndpoint`, endpoint `soundcloud`) and nowhere else. The plugin recognizes the access token by its content (a JWT with `client_id` and `exp`) and the refresh token by name, falling back to other HttpOnly auth cookies, so a renamed cookie does not break it.
+The extension sends only the login cookies and the few cookies play history needs to the plugin (`POST /api/v1/pluginEndpoint`, endpoint `soundcloud`) and nowhere else. It asks for an extra confirmation before using an address outside your local network, remembers which Volumio device it was first used with, and refuses to send if the address later answers as a different device until you confirm. The plugin recognizes the access token by name (`oauth_token`) or by its content (a SoundCloud JWT) and the refresh token by name, falling back to SoundCloud-looking HttpOnly cookies, so a renamed cookie does not break it.
 
 #### Manually
 
@@ -63,7 +63,23 @@ Optional, for "Add to play history": in DevTools > **Network**, reload the page,
 
 If SoundCloud rejects the refresh token (for example after logging out on all devices or changing your password), Volumio shows a notice; sign in again.
 
+### Security notes
+
+- **Saved tokens are never sent to the browser.** Volumio's API has no authentication and allows requests from any origin, so anything on the settings page can be read by any device on your network (and possibly by web pages you visit). The sign-in fields therefore stay empty and only show the last characters of what is saved; leaving a field empty keeps the saved value. Entering a new `oauth_token` replaces the saved token pair.
+- **Only what is needed is stored:** `oauth_token`, `oauth_refresh_token`, and for "Add to play history" `sc_anonymous_id`, `sc_session`, `sc_tracking_user_id` and `datadome`. Other cookies - including `connect_session`, which can create new logins - are dropped, also from configs saved by earlier versions.
+- **Renewal** only talks to `https://secure.soundcloud.com/oauth/token`. Token values are never logged.
+- **The REST endpoint** (`/api/v1/pluginEndpoint`, endpoint `soundcloud`) accepts a login but never returns one. Like the rest of Volumio's API it is unauthenticated: devices on your network can replace or remove the login, but not read it.
+- **Traffic between browser and Volumio is plain HTTP**, as for all of Volumio. Use a network you trust; using Volumio's IP address (with a DHCP reservation) instead of `volumio.local` avoids name spoofing.
+- **Tokens are stored in plain text** in `/data/configuration/music_service/soundcloud/config.json`. Keep SSH off or change Volumio's default SSH password.
+- **If you suspect the login was copied:** on SoundCloud, log out on all devices (or change the password), then sign in again. Because refresh tokens are single-use, someone using a copied refresh token makes Volumio's next renewal fail, which shows up as "rejected" in the status.
+
 ### Changelog
+
+2.3.5
+- Security: saved tokens are no longer included in the settings page data (readable by anyone on the network); fields stay empty with a "saved (ends with …)" hint, empty fields keep the saved values, a new oauth_token replaces the pair.
+- Security: only the login and the four cookies play history needs are stored; other cookies (e.g. `connect_session`) are dropped, also from existing configs. Refresh token fallback candidates are limited to SoundCloud-looking cookie names.
+- Chrome extension 1.1.0: sends only the relevant cookies; extra confirmation for addresses outside the local network; remembers the Volumio device id and refuses to send to a different device until confirmed.
+- README: security notes.
 
 2.3.4
 - Settings help: describe the hand-over correctly – the browser normally stays signed in with a new, separate login (verified: Volumio's refresh still works after the browser re-signs in). Chrome extension 1.0.3 uses the same wording.

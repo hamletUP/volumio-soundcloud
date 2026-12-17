@@ -109,5 +109,23 @@
   },
   "scNoAccess": {
     "message": "Tillägget ser inga cookies från soundcloud.com. Ge det webbplatsåtkomst: högerklicka på tilläggets ikon > \"Kan läsa och ändra webbplatsdata\" > \"På soundcloud.com\" (eller \"På alla webbplatser\") och öppna sedan det här fönstret igen."
+  },
+  "nonLocalAddress": {
+    "message": "Adressen finns inte på ditt lokala nätverk. Klicka på Spara för att bekräfta den innan tillägget skickar något dit."
+  },
+  "nonLocalConfirm": {
+    "message": "Varning: adressen finns inte på ditt lokala nätverk. Tillägget skulle skicka din SoundCloud-inloggning dit, vilket ger åtkomst till ditt konto. Fortsätt bara om det verkligen är din Volumio. Klicka på \"Spara ändå\" för att bekräfta."
+  },
+  "saveAnyway": {
+    "message": "Spara ändå"
+  },
+  "otherDevice": {
+    "message": "Adressen svarar nu som en annan Volumio (\"$1\") än den du använde första gången (\"$2\"). Inget skickas förrän du bekräftar. Det händer efter en ominstallation/återställning av Volumio eller om en annan enhet fått adressen."
+  },
+  "trustDevice": {
+    "message": "Det här är min Volumio – använd den"
+  },
+  "notSentOtherDevice": {
+    "message": "Inte skickat: adressen tillhör nu en annan Volumio. Kontrollera och bekräfta ovan."
   }
 }

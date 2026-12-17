@@ -86,6 +86,66 @@
     return { signedIn: false, expiresAt: jwts.length ? Math.max(...jwts.map((c) => c.exp)) * 1000 : null };
   }
 
+  // Cookies "Add to play history" needs; the plugin keeps only these besides the login.
+  const EXTRA_COOKIES = [ 'sc_anonymous_id', 'sc_session', 'sc_tracking_user_id', 'datadome' ];
+
+  /**
+   * The cookies to send to Volumio: the login (oauth_*, anything named
+   * *refresh*, SoundCloud-looking JWTs, HttpOnly sc_/soundcloud cookies in
+   * case SoundCloud renames them) and EXTRA_COOKIES. Nothing else - in
+   * particular not session cookies such as connect_session, consent or
+   * tracking cookies, or third-party tokens.
+   */
+  function selectCookies(cookies) {
+    return (cookies || []).filter((c) => c && c.name && c.value && (
+      /^oauth_/i.test(c.name) ||
+      /refresh/i.test(c.name) ||
+      EXTRA_COOKIES.includes(c.name) ||
+      (c.httpOnly && /^(sc_|soundcloud)/i.test(c.name)) ||
+      isSoundCloudJWT(jwtClaims(decode(c.value)))
+    ) && !/^connect_session$/i.test(c.name));
+  }
+
+  /**
+   * True for addresses on the local network: *.local, names without a dot,
+   * localhost, and private, loopback and link-local IP addresses.
+   */
+  function isLocalAddress(url) {
+    let host;
+    try {
+      host = new URL(url).hostname.toLowerCase();
+    }
+    catch (e) {
+      return false;
+    }
+    host = host.replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.lan') || host.endsWith('.home.arpa') || !host.includes('.') && !host.includes(':')) {
+      return true;
+    }
+    const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (v4) {
+      const [ a, b ] = [ Number(v4[1]), Number(v4[2]) ];
+      return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+    }
+    if (host.includes(':')) {
+      return host === '::1' || /^f[cd]/.test(host) || /^fe[89ab]/.test(host);
+    }
+    return false;
+  }
+
+  /** Volumio's own device id (stable across plugin reinstalls), or null. */
+  async function getVolumioDeviceId(baseUrl, fetchImpl) {
+    const doFetch = fetchImpl || fetch;
+    try {
+      const response = await doFetch(baseUrl + '/api/v1/getSystemInfo', { signal: AbortSignal.timeout(10000) });
+      const info = await response.json();
+      return info && typeof info.id === 'string' && info.id ? { id: info.id, name: typeof info.name === 'string' ? info.name : '' } : null;
+    }
+    catch (e) {
+      return null;
+    }
+  }
+
   /** URL to pass to chrome.cookies.remove() for a cookie from chrome.cookies.getAll(). */
   function cookieUrl(cookie) {
     const host = String(cookie.domain || '').replace(/^\./, '');
@@ -134,5 +194,5 @@
     return json.data;
   }
 
-  root.ScVolumio = { DEFAULT_URL, normalizeUrl, jwtClaims, loginInfo, cookieUrl, callVolumio, VolumioError };
+  root.ScVolumio = { DEFAULT_URL, normalizeUrl, jwtClaims, loginInfo, selectCookies, isLocalAddress, getVolumioDeviceId, cookieUrl, callVolumio, VolumioError };
 })(typeof window !== 'undefined' ? window : globalThis);

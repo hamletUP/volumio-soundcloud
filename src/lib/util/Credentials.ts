@@ -29,8 +29,15 @@ import Model, { ModelType } from '../model';
 
 export const TOKEN_COOKIE = 'oauth_token';
 export const REFRESH_COOKIE = 'oauth_refresh_token';
-// Cookies used by "Add to play history"; kept first if the cookie string must be cut.
-const EVENT_COOKIES = [ 'sc_anonymous_id', 'sc_session', 'sc_tracking_user_id' ];
+/*
+ * The only other cookies that are stored: what "Add to play history" needs
+ * (soundcloud-fetch's EventTracking reads the three sc_* cookies and fetches
+ * soundcloud.com with the cookie string to get an analytics id; datadome is
+ * SoundCloud's bot protection for that page request). None of them is a
+ * login credential. Session cookies that can create new logins (such as
+ * connect_session) are never stored.
+ */
+export const EXTRA_COOKIES = [ 'sc_anonymous_id', 'sc_session', 'sc_tracking_user_id', 'datadome' ];
 const MAX_EXTRA_COOKIE_LENGTH = 8192;
 const MAX_COOKIE_VALUE_LENGTH = 4096;
 
@@ -109,18 +116,20 @@ export function getCookieValue(cookie: string, name: string): string {
   }
 }
 
-function removeCookies(cookie: string, names: string[]): string {
-  return splitCookie(cookie)
-    .filter((p) => !names.includes(p.name))
-    .map((p) => `${p.name}=${p.value}`)
-    .join('; ');
+/** Keeps only the EXTRA_COOKIES of a cookie string (values unchanged). */
+export function keepExtraCookies(cookie: string): string {
+  return buildExtraCookie(splitCookie(cookie || ''));
+}
+
+/** Names of the cookies in a cookie string, for display without values. */
+export function getCookieNames(cookie: string): string[] {
+  return splitCookie(cookie || '').map((p) => p.name);
 }
 
 function buildExtraCookie(cookies: { name: string; value: string }[]): string {
-  const ordered = [
-    ...cookies.filter((c) => EVENT_COOKIES.includes(c.name)),
-    ...cookies.filter((c) => !EVENT_COOKIES.includes(c.name))
-  ];
+  const ordered = EXTRA_COOKIES
+    .map((name) => cookies.find((c) => c.name === name))
+    .filter((c): c is { name: string; value: string } => !!c);
   const parts: string[] = [];
   let length = 0;
   for (const c of ordered) {
@@ -139,7 +148,8 @@ function buildExtraCookie(cookies: { name: string; value: string }[]): string {
  * - strips "OAuth " prefixes, quotes and "name=" prefixes from the token fields;
  * - takes oauth_token / oauth_refresh_token from a pasted cookie string when the
  *   token fields are empty (or hold the whole cookie string);
- * - stores the cookie string without those two, so stale copies are never sent.
+ * - keeps only EXTRA_COOKIES of the cookie string, so neither the tokens nor any
+ *   other session cookie is stored there.
  */
 export function normalizeCredentials(input: CredentialsInput): CredentialsInput {
   const clean = (value: string, name: string) => {
@@ -165,7 +175,7 @@ export function normalizeCredentials(input: CredentialsInput): CredentialsInput 
   return {
     accessToken,
     refreshToken,
-    cookie: removeCookies(cookie, [ TOKEN_COOKIE, REFRESH_COOKIE ])
+    cookie: keepExtraCookies(cookie)
   };
 }
 
@@ -213,11 +223,12 @@ export function recognizeCookies(input: BrowserCookie[]): RecognizedCredentials 
   const candidates = [
     ...cookies.filter((c) => c.name === REFRESH_COOKIE),
     ...cookies.filter((c) => /refresh/i.test(c.name)),
-    ...cookies.filter((c) => c.httpOnly && /oauth|auth|token/i.test(c.name))
+    // Renamed refresh cookie: HttpOnly and SoundCloud-looking. Never third-party
+    // cookies, which would otherwise be sent to SoundCloud's token endpoint.
+    ...cookies.filter((c) => c.httpOnly && /^(oauth|sc_|soundcloud)/i.test(c.name) && !EXTRA_COOKIES.includes(c.name))
   ].filter((c) => isCandidate(c) && !seen.has(c.name) && seen.add(c.name));
 
-  const tokenNames = new Set([ access.name, ...candidates.map((c) => c.name) ]);
-  const extra = cookies.filter((c) => !tokenNames.has(c.name) && !/^oauth_/i.test(c.name));
+  const extra = cookies.filter((c) => EXTRA_COOKIES.includes(c.name));
 
   const accessToken = access.value.replace(/^OAuth\s+/i, '');
   const cookieExpiry = access.expirationDate && access.expirationDate > now ? Math.round(access.expirationDate * 1000) : 0;
@@ -235,7 +246,8 @@ export function recognizeCookies(input: BrowserCookie[]): RecognizedCredentials 
 
 /**
  * Converts configs from 2.1.0 and earlier (Cookie mode with the token inside
- * the cookie string) to the current layout.
+ * the cookie string) to the current layout, and removes cookies stored by
+ * 2.2.0-2.3.4 that are no longer kept (only EXTRA_COOKIES are).
  */
 export function migrateLegacyConfig() {
   const current = {

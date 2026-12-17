@@ -109,5 +109,23 @@
   },
   "scNoAccess": {
     "message": "The extension cannot see any soundcloud.com cookies. Allow site access: right-click the extension's icon > \"This can read and change site data\" > \"On soundcloud.com\" (or \"On all sites\"), then open this window again."
+  },
+  "nonLocalAddress": {
+    "message": "This address is not on your local network. Click Save to confirm it before the extension sends anything there."
+  },
+  "nonLocalConfirm": {
+    "message": "Warning: this address is not on your local network. The extension would send your SoundCloud login there, which gives access to your account. Only continue if this really is your Volumio. Click \"Save anyway\" to confirm."
+  },
+  "saveAnyway": {
+    "message": "Save anyway"
+  },
+  "otherDevice": {
+    "message": "This address now answers as a different Volumio (\"$1\") than the one you first used (\"$2\"). Nothing is sent until you confirm. This happens after a reinstall/reset of Volumio or if another device got the address."
+  },
+  "trustDevice": {
+    "message": "This is my Volumio – use it"
+  },
+  "notSentOtherDevice": {
+    "message": "Not sent: the address now belongs to a different Volumio. Check it and confirm above."
   }
 }
