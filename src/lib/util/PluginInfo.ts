@@ -74,3 +74,19 @@ export function getPluginInfo(): PluginInfo {
 export function getRepoLink(info: PluginInfo, kind: 'blob' | 'tree', filePath: string, anchor?: string) {
   return `${info.repoUrl}/${kind}/HEAD/${filePath}${anchor ? `#${anchor}` : ''}`;
 }
+
+/**
+ * Release assets have fixed names (see scripts/package.js), so a release
+ * tagged v<version> can be linked to directly: the file for exactly this
+ * plugin version, or 'latest' for the newest release.
+ */
+export const RELEASE_ASSETS = {
+  plugin: 'volumio-soundcloud.zip',
+  extension: 'soundcloud-volumio-extension.zip'
+};
+
+export function getReleaseAssetLink(info: PluginInfo, asset: keyof typeof RELEASE_ASSETS, release: 'version' | 'latest' = 'version') {
+  return release === 'latest' ?
+    `${info.repoUrl}/releases/latest/download/${RELEASE_ASSETS[asset]}`
+    : `${info.repoUrl}/releases/download/v${info.version}/${RELEASE_ASSETS[asset]}`;
+}

@@ -20,4 +20,14 @@ export declare function normalizeRepoUrl(input: unknown): string | null;
 export declare function getPluginInfo(): PluginInfo;
 /** Link to a file or folder on the repository's default branch. */
 export declare function getRepoLink(info: PluginInfo, kind: 'blob' | 'tree', filePath: string, anchor?: string): string;
+/**
+ * Release assets have fixed names (see scripts/package.js), so a release
+ * tagged v<version> can be linked to directly: the file for exactly this
+ * plugin version, or 'latest' for the newest release.
+ */
+export declare const RELEASE_ASSETS: {
+    plugin: string;
+    extension: string;
+};
+export declare function getReleaseAssetLink(info: PluginInfo, asset: keyof typeof RELEASE_ASSETS, release?: 'version' | 'latest'): string;
 //# sourceMappingURL=PluginInfo.d.ts.map

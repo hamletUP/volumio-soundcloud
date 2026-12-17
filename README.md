@@ -4,6 +4,22 @@
 
 Volumio plugin for browsing and playing SoundCloud content.
 
+### Installing or updating (from a release)
+
+Use this to install a version that is not (yet) in the Volumio plugin store, for example from a fork.
+
+1. In Volumio, go to **Plugins > Installed plugins** and uninstall SoundCloud if it is installed. Volumio does not install over an existing plugin, and uninstalling also removes its settings.
+2. Download the plugin and upload it to Volumio, from a computer on the same network:
+   ```
+   curl -L -o volumio-soundcloud.zip https://github.com/<owner>/<repo>/releases/latest/download/volumio-soundcloud.zip
+   curl -F "file=@volumio-soundcloud.zip" http://volumio.local/plugin-upload
+   ```
+   (`<owner>/<repo>` is the repository you install from. Use Volumio's IP address if `volumio.local` does not work.)
+3. Turn SoundCloud on under **Plugins > Installed plugins**. A plugin uploaded this way is registered as disabled, because Volumio only asks "Enable plugin?" in its own web interface.
+4. Open the plugin's settings and sign in - they guide you through it.
+
+No restart is needed.
+
 ### Playback
 
 The plugin uses `vlc` and `mpv` for playback. This functionality is provided by the [volumio-ext-players](https://github.com/patrickkfkan/volumio-ext-players) module.
@@ -21,53 +37,21 @@ High-quality streams (AAC 256kbps) available with Go+ accounts are not supported
 
 DRM-ed streams are not supported at all.
 
-### Installing or updating
-
-From 2.3.2 on, Volumio does not need to be restarted after installing or updating the plugin. Volumio keeps loaded plugin code in Node's module cache and never clears it, so earlier versions kept running the old code until a restart (with an empty settings page as a symptom). The plugin's entry point (`dist/loader.js`) now clears the plugin's own modules from that cache each time Volumio loads it.
-
-Installing from a zip file without the web interface (for example `curl -F "file=@volumio-soundcloud-x.y.z.zip" http://volumio.local/plugin-upload`) registers the plugin as **disabled**: Volumio shows its "Enable plugin" question only in the web interface. Turn SoundCloud on under Plugins > Installed plugins afterwards.
-
-Note that uninstalling a plugin in Volumio also removes its settings, so you need to sign in again after uninstall + install.
-
 ### Signing in
 
-Without signing in you can browse, search and play public content. Signing in gives access to your library, likes, feed and play history.
+Without signing in you can browse, search and play public content. Signing in gives access to your library, likes, feed and play history. The plugin's settings show the sign-in status and guide you through signing in.
 
-The plugin's settings page shows the current status (who is signed in, when the login is renewed next) and has step-by-step help behind the ⓘ icons.
+The login is SoundCloud's access token (`oauth_token`, valid for about a day) and refresh token (`oauth_refresh_token`, single use). The plugin renews the login by itself shortly before it expires.
 
-SoundCloud's website keeps the login in two cookies: `oauth_token` (a JWT that expires within a day) and `oauth_refresh_token` (HttpOnly; used once to get a new `oauth_token` together with a new refresh token). The plugin needs both, and then renews the login by itself shortly before it expires.
+### Building and releasing
 
-#### With the Chrome extension (recommended)
-
-The [`chrome-extension`](chrome-extension) folder contains a small extension that hands the login over with one click. Only an extension can read `oauth_refresh_token`, since it is HttpOnly.
-
-1. Install it (no Chrome Web Store needed): download the `chrome-extension` folder, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder. Works the same in Edge and Brave.
-2. Sign in on soundcloud.com as usual.
-3. Click the extension's icon, enter the Volumio address shown in the plugin settings and click **Save** (Chrome asks once for permission to contact that address).
-4. Click **Send login to Volumio**.
-
-By default the extension then removes the browser's copy of the two tokens and reloads open SoundCloud tabs. Reason: the refresh token can only be used once, so the browser and Volumio must not share the same login. soundcloud.com then creates a new, separate login for the browser from its own session (`connect_session`), so you normally stay signed in, and Volumio and the browser each renew their own login (verified Dec 2026).
-
-The extension sends only the login cookies and the few cookies play history needs to the plugin (`POST /api/v1/pluginEndpoint`, endpoint `soundcloud`) and nowhere else. It asks for an extra confirmation before using an address outside your local network, remembers which Volumio device it was first used with, and refuses to send if the address later answers as a different device until you confirm. The plugin recognizes the access token by name (`oauth_token`) or by its content (a SoundCloud JWT) and the refresh token by name, falling back to SoundCloud-looking HttpOnly cookies, so a renamed cookie does not break it.
-
-#### Manually
-
-1. Open a **private/incognito window**, go to soundcloud.com and sign in.
-2. Open DevTools (F12) > **Application** (Firefox: **Storage**) > **Cookies** > `https://soundcloud.com`.
-3. Copy the values of `oauth_token` and `oauth_refresh_token` into the fields with the same names under **Sign in manually** in the plugin settings, and click **Save login**.
-4. **Close the private window without logging out.**
-
-Why a private window: the refresh token can only be used once. If your normal browser session keeps running, it renews with the same refresh token sooner or later, and one of the two (browser or Volumio) loses the login. Logging out ends the session, so Volumio loses it too.
-
-Optional, for "Add to play history": in DevTools > **Network**, reload the page, click the first request (`soundcloud.com`), and copy the whole value of the **Cookie** request header into the **Cookie** field. The Chrome extension fills this in automatically.
-
-If SoundCloud rejects the refresh token (for example after logging out on all devices or changing your password), Volumio shows a notice; sign in again.
+- `npm run build` compiles `src/` to `dist/` (committed).
+- `npm run package` (after `npm run build`) writes the files for a release to `release/` (not committed).
+- Create a GitHub release tagged `v<version>` (the version in `package.json`, e.g. `v2.3.7`) and attach all files from `release/` with their names unchanged - the settings page and the install guide above link to them by name.
 
 ### Forks and links
 
-The settings page links ("Source code and documentation", "Get the extension", "Step-by-step guide") are built from `repository` in `package.json`, using the repository's default branch (`HEAD`). Whoever builds a package sets it: a fork's own releases point to the fork, the official package to the official repository. For a fork, make sure its default branch contains this README and the `chrome-extension` folder (or change the default branch on GitHub); set `repository` back to the upstream repository in a pull request.
-
-The settings page also shows the version, the repository and whether the plugin was installed from a zip file (Volumio marks those as manually installed) or from the plugin store.
+Links on the settings page are built from `repository` and `version` in `package.json`, so a fork's own releases link to the fork. Set `repository` back to the upstream repository in a pull request. The settings page also shows the version, the repository and whether the plugin was installed from a zip file or from the plugin store.
 
 ### Security notes
 
@@ -83,42 +67,12 @@ These measures remove the easy, passive ways to get at your SoundCloud login. Th
 
 ### Changelog
 
-2.3.6
-- Settings: "Source code and documentation" with version, repository and install channel (zip file or plugin store). Links follow `repository` in `package.json` and the repository's default branch, so forks and the official package link to their own repository.
-- README: security notes say that the network is the real boundary; how forks set their links.
-
-2.3.5
-- Security: saved tokens are no longer included in the settings page data (readable by anyone on the network); fields stay empty with a "saved (ends with …)" hint, empty fields keep the saved values, a new oauth_token replaces the pair.
-- Security: only the login and the four cookies play history needs are stored; other cookies (e.g. `connect_session`) are dropped, also from existing configs. Refresh token fallback candidates are limited to SoundCloud-looking cookie names.
-- Chrome extension 1.1.0: sends only the relevant cookies; extra confirmation for addresses outside the local network; remembers the Volumio device id and refuses to send to a different device until confirmed.
-- README: security notes.
-
-2.3.4
-- Settings help: describe the hand-over correctly – the browser normally stays signed in with a new, separate login (verified: Volumio's refresh still works after the browser re-signs in). Chrome extension 1.0.3 uses the same wording.
-
-2.3.3
-- Renew logins whose `oauth_token` is not a JWT (SoundCloud still issues the older `2-…` tokens to some accounts; they expire too, but carry no expiry). The expiry is taken from the cookie (sent by the Chrome extension 1.0.2) or from the token endpoint's `expires_in`; if unknown, the plugin refreshes after a minute to learn it, and assumes 6 hours if the endpoint does not say.
-- Only one plugin instance is active at a time: Volumio keeps uninstalled plugin instances in memory, so a new instance stops a previous one that is still active, and two refreshers never race for the same single-use refresh token.
-- README: a plugin installed with curl is registered as disabled; turn it on in the plugin list.
-
-2.3.2
-- No Volumio restart needed after installing or updating the plugin: new entry point `dist/loader.js` clears the plugin's modules from Node's module cache before loading them.
-
-2.3.1
-- Recognize the SoundCloud access token also when the JWT has no `client_id` claim (the web player treats it as optional): `oauth_token` by name first, else a JWT with `exp` and `client_id` or a soundcloud issuer/subject/audience. Chrome extension 1.0.1 does the same, so it no longer reports "not signed in" for such logins.
-- Chrome extension: tells you when it has no site access to soundcloud.com, and when the browser's login has expired; mentions restarting Volumio when the plugin does not answer.
-- README: restart Volumio after installing or updating the plugin.
-
-2.3.0
-- Chrome extension (`chrome-extension` folder) that hands the soundcloud.com login over to Volumio with one click, including the HttpOnly refresh token.
-- REST endpoint `soundcloud` for the extension (`ping`, `setCredentials`).
-- Cookie names are no longer relied on for logins received from the extension: the access token is recognized as a SoundCloud JWT, refresh token candidates are tried in turn if the first is rejected.
-- Settings page: account status (who is signed in, next renewal, errors), "Renew login now" and "Sign out" buttons, sign-in sections for the extension and for manual sign-in with step-by-step help, the Volumio address to enter in the extension. Swedish translation of the new texts.
-
-2.2.0
-- Sign-in adapted to SoundCloud's current login: `oauth_token` is now a JWT that expires within a day, renewed with the single-use `oauth_refresh_token`. The plugin now renews the token by itself shortly before it expires and stores the rotated refresh token.
-- Settings: the Access Token / Cookie choice is replaced by two fields named after the cookies (`oauth_token`, `oauth_refresh_token`) and an optional Cookie field, only needed for "Add to play history". A whole Cookie header can be pasted instead; the tokens are taken from it.
-- Existing 2.1.0 configs are converted automatically.
+2.2.0 - 2.3.7 (fork)
+- The login is renewed automatically with SoundCloud's refresh token, also for the older non-JWT tokens some accounts still get.
+- New sign-in settings: status (who is signed in, next renewal, errors), "Renew login now", "Sign out", one-click sign-in with a companion Chrome extension (see [`chrome-extension`](chrome-extension)) or manual entry with step-by-step help. Existing 2.1.0 settings are converted. Swedish translation.
+- Security: saved tokens are never sent to the browser, only the cookies that are needed are stored. See "Security notes".
+- No Volumio restart needed after installing or updating the plugin.
+- `npm run package` and an install guide for installing from a release.
 
 2.1.0
 - Use `vlc` and `mpv` for playback + remove `longStreamFormat` config option. Primary streams are now HLS+AAC which play fine (with seeking) even for lengthy ones.

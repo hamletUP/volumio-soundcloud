@@ -17,10 +17,10 @@ export type UIConfigSectionContentKeyOf<K extends UIConfigSectionKey> =
 
   K extends 'section_extension' ?
     'extensionVolumioAddress' | 
-    'extensionInstall' :
+    'extensionInstall' | 
+    'extensionReleases' :
 
   K extends 'section_manual' ?
-    'manualGuide' | 
     'accessToken' | 
     'refreshToken' | 
     'cookie' :
@@ -55,11 +55,11 @@ export type UIConfigElementOf<K extends UIConfigSectionKey, C extends UIConfigSe
   K extends 'section_extension' ? (
     C extends 'extensionVolumioAddress' ? UIConfigInput<K, 'text'> :
     C extends 'extensionInstall' ? UIConfigButton<K> :
+    C extends 'extensionReleases' ? UIConfigButton<K> :
     never
   ) : 
 
   K extends 'section_manual' ? (
-    C extends 'manualGuide' ? UIConfigButton<K> :
     C extends 'accessToken' ? UIConfigInput<K, 'text'> :
     C extends 'refreshToken' ? UIConfigInput<K, 'text'> :
     C extends 'cookie' ? UIConfigInput<K, 'text'> :

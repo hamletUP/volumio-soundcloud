@@ -86,7 +86,17 @@
           "doc": "TRANSLATE.SOUNDCLOUD_DOC_EXTENSION_INSTALL",
           "onClick": {
             "type": "openUrl",
-            "url": "https://github.com/patrickkfkan/volumio-soundcloud/tree/HEAD/chrome-extension"
+            "url": "https://github.com/patrickkfkan/volumio-soundcloud/releases/latest"
+          }
+        },
+        {
+          "id": "extensionReleases",
+          "element": "button",
+          "label": "TRANSLATE.SOUNDCLOUD_EXTENSION_RELEASES",
+          "description": "TRANSLATE.SOUNDCLOUD_DESC_EXTENSION_RELEASES",
+          "onClick": {
+            "type": "openUrl",
+            "url": "https://github.com/patrickkfkan/volumio-soundcloud/releases/latest"
           }
         }
       ]
@@ -112,22 +122,11 @@
       },
       "content": [
         {
-          "id": "manualGuide",
-          "element": "button",
-          "label": "TRANSLATE.SOUNDCLOUD_SIGN_IN_GUIDE",
-          "onClick": {
-            "type": "openUrl",
-            "url": "https://github.com/patrickkfkan/volumio-soundcloud/blob/HEAD/README.md#signing-in"
-          },
-          "description": "TRANSLATE.SOUNDCLOUD_DESC_SIGN_IN_GUIDE",
-          "doc": "TRANSLATE.SOUNDCLOUD_DOC_MANUAL"
-        },
-        {
           "id": "accessToken",
           "element": "input",
           "type": "text",
           "label": "TRANSLATE.SOUNDCLOUD_OAUTH_TOKEN",
-          "doc": "TRANSLATE.SOUNDCLOUD_DOC_OAUTH_TOKEN",
+          "doc": "TRANSLATE.SOUNDCLOUD_DOC_MANUAL",
           "value": "",
           "description": "TRANSLATE.SOUNDCLOUD_DESC_OAUTH_TOKEN"
         },

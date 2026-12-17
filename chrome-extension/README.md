@@ -4,9 +4,16 @@ Hands your soundcloud.com login over to the [SoundCloud plugin for Volumio](../R
 
 Requires the SoundCloud plugin 2.3.0 or later.
 
+## Getting it
+
+- In the SoundCloud plugin's settings: **Download the extension** (the version that matches the installed plugin).
+- From a GitHub release of the plugin: `soundcloud-volumio-extension.zip`.
+
+The plugin's `npm run package` builds the zip from this folder (into a folder `soundcloud-volumio-extension` inside the zip). The settings button links to `releases/download/v<plugin version>/soundcloud-volumio-extension.zip`, so attach it to each release with that exact name.
+
 ## Install (no Chrome Web Store needed)
 
-1. Download this folder (or the extension zip from a release) and unzip it to a folder you keep.
+1. Unzip `soundcloud-volumio-extension.zip` to a folder you keep (or use this folder from the source).
 2. Open `chrome://extensions` in Chrome.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose this folder.
@@ -21,7 +28,7 @@ Works the same in Edge and Brave. The extension stays installed after restarting
 3. Enter the Volumio address shown in the plugin settings (for example `http://volumio.local` or `http://192.168.1.50`) and click **Save**. Chrome asks once for permission to contact that address.
 4. Click **Send login to Volumio**.
 
-With **Hand the login over** checked (default), the extension removes the browser's copy of the tokens it sent and reloads open SoundCloud tabs. SoundCloud's refresh token can only be used once, so the browser and Volumio must not keep the same login. soundcloud.com then signs the browser in again by itself with a new, separate login, so you normally stay signed in.
+With **Hand the login over** checked (default), the extension removes the browser's copy of the tokens it sent and reloads open SoundCloud tabs. SoundCloud's refresh token can only be used once, so the browser and Volumio must not keep the same login. soundcloud.com then gives the browser a new, separate login from its own session, so you normally stay signed in, and Volumio and the browser each renew their own login (verified Dec 2026).
 
 ## Permissions and what is sent
 

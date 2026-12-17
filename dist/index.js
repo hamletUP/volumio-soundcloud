@@ -394,8 +394,9 @@ _ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = ne
     const info = (0, PluginInfo_1.getPluginInfo)();
     accountUIConf.content.accountAbout.onClick = { type: 'openUrl', url: info.repoUrl };
     accountUIConf.content.accountAbout.description = SoundCloudContext_1.default.getI18n('SOUNDCLOUD_ABOUT_DESC', info.version, info.repoName, SoundCloudContext_1.default.getI18n(info.manuallyInstalled ? 'SOUNDCLOUD_INSTALLED_MANUALLY' : 'SOUNDCLOUD_INSTALLED_STORE'));
-    extensionUIConf.content.extensionInstall.onClick = { type: 'openUrl', url: (0, PluginInfo_1.getRepoLink)(info, 'tree', 'chrome-extension') };
-    manualUIConf.content.manualGuide.onClick = { type: 'openUrl', url: (0, PluginInfo_1.getRepoLink)(info, 'blob', 'README.md', 'signing-in') };
+    // The extension zip from the release of exactly this plugin version.
+    extensionUIConf.content.extensionInstall.onClick = { type: 'openUrl', url: (0, PluginInfo_1.getReleaseAssetLink)(info, 'extension') };
+    extensionUIConf.content.extensionReleases.onClick = { type: 'openUrl', url: `${info.repoUrl}/releases/latest` };
     // Extension
     const { address, ips } = __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_getVolumioAddresses).call(this);
     extensionUIConf.content.extensionVolumioAddress.value = address;

@@ -17,7 +17,7 @@ import UIConfigHelper from './lib/config/UIConfigHelper';
 import TokenRefresher from './lib/util/TokenRefresher';
 import { applyCredentials, type BrowserCookie, fetchAccountName, getCookieNames, migrateLegacyConfig, normalizeCredentials, recognizeCookies, storeCredentials } from './lib/util/Credentials';
 import os from 'os';
-import { getPluginInfo, getRepoLink } from './lib/util/PluginInfo';
+import { getPluginInfo, getReleaseAssetLink } from './lib/util/PluginInfo';
 
 const REST_ENDPOINT = 'soundcloud';
 
@@ -88,8 +88,9 @@ class ControllerSoundCloud {
     accountUIConf.content.accountAbout.onClick = { type: 'openUrl', url: info.repoUrl };
     accountUIConf.content.accountAbout.description = sc.getI18n('SOUNDCLOUD_ABOUT_DESC', info.version, info.repoName,
       sc.getI18n(info.manuallyInstalled ? 'SOUNDCLOUD_INSTALLED_MANUALLY' : 'SOUNDCLOUD_INSTALLED_STORE'));
-    extensionUIConf.content.extensionInstall.onClick = { type: 'openUrl', url: getRepoLink(info, 'tree', 'chrome-extension') };
-    manualUIConf.content.manualGuide.onClick = { type: 'openUrl', url: getRepoLink(info, 'blob', 'README.md', 'signing-in') };
+    // The extension zip from the release of exactly this plugin version.
+    extensionUIConf.content.extensionInstall.onClick = { type: 'openUrl', url: getReleaseAssetLink(info, 'extension') };
+    extensionUIConf.content.extensionReleases.onClick = { type: 'openUrl', url: `${info.repoUrl}/releases/latest` };
 
     // Extension
     const { address, ips } = this.#getVolumioAddresses();
