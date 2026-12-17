@@ -31,7 +31,7 @@ const UIConfigHelper_1 = __importDefault(require("./lib/config/UIConfigHelper"))
 const TokenRefresher_1 = __importDefault(require("./lib/util/TokenRefresher"));
 const Credentials_1 = require("./lib/util/Credentials");
 const os_1 = __importDefault(require("os"));
-const fs_1 = __importDefault(require("fs"));
+const PluginInfo_1 = require("./lib/util/PluginInfo");
 const REST_ENDPOINT = 'soundcloud';
 /*
  * Volumio keeps a plugin's instance after uninstalling it, and with the
@@ -120,19 +120,14 @@ class ControllerSoundCloud {
      */
     restEndpoint(data) {
         const action = data?.action;
-        const version = (() => {
-            try {
-                return JSON.parse(fs_1.default.readFileSync(`${__dirname}/../package.json`, 'utf8')).version;
-            }
-            catch {
-                return null;
-            }
-        })();
+        const info = (0, PluginInfo_1.getPluginInfo)();
         if (action === 'ping') {
             const status = TokenRefresher_1.default.getStatus();
             return {
                 plugin: 'soundcloud',
-                version,
+                version: info.version,
+                source: info.repoName,
+                manuallyInstalled: info.manuallyInstalled,
                 signedIn: !!SoundCloudContext_1.default.getConfigValue('accessToken'),
                 accountName: SoundCloudContext_1.default.get('accountName') || null,
                 expiresAt: status.expiresAt,
@@ -395,6 +390,12 @@ _ControllerSoundCloud_context = new WeakMap(), _ControllerSoundCloud_config = ne
     accountUIConf.description = __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_getAccountStatusText).call(this, langCode);
     accountUIConf.content.accountRefreshNow.hidden = !accessToken || !refreshToken;
     accountUIConf.content.accountSignOut.hidden = !accessToken;
+    // Where this copy comes from: links follow package.json "repository".
+    const info = (0, PluginInfo_1.getPluginInfo)();
+    accountUIConf.content.accountAbout.onClick = { type: 'openUrl', url: info.repoUrl };
+    accountUIConf.content.accountAbout.description = SoundCloudContext_1.default.getI18n('SOUNDCLOUD_ABOUT_DESC', info.version, info.repoName, SoundCloudContext_1.default.getI18n(info.manuallyInstalled ? 'SOUNDCLOUD_INSTALLED_MANUALLY' : 'SOUNDCLOUD_INSTALLED_STORE'));
+    extensionUIConf.content.extensionInstall.onClick = { type: 'openUrl', url: (0, PluginInfo_1.getRepoLink)(info, 'tree', 'chrome-extension') };
+    manualUIConf.content.manualGuide.onClick = { type: 'openUrl', url: (0, PluginInfo_1.getRepoLink)(info, 'blob', 'README.md', 'signing-in') };
     // Extension
     const { address, ips } = __classPrivateFieldGet(this, _ControllerSoundCloud_instances, "m", _ControllerSoundCloud_getVolumioAddresses).call(this);
     extensionUIConf.content.extensionVolumioAddress.value = address;

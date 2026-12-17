@@ -49,5 +49,9 @@
   "SOUNDCLOUD_SAVED_VALUE": "Sparad (slutar på …{}) – lämna tomt för att behålla",
   "SOUNDCLOUD_SAVED_COOKIES": "Sparat: {} – lämna tomt för att behålla",
   "SOUNDCLOUD_NOTHING_CHANGED": "Inget angivet – den sparade inloggningen behålls.",
-  "SOUNDCLOUD_ERR_NO_ACCESS_TOKEN": "Ange oauth_token först – det finns ingen sparad inloggning att lägga till på."
+  "SOUNDCLOUD_ERR_NO_ACCESS_TOKEN": "Ange oauth_token först – det finns ingen sparad inloggning att lägga till på.",
+  "SOUNDCLOUD_ABOUT": "Källkod och dokumentation",
+  "SOUNDCLOUD_ABOUT_DESC": "Version {} · {} · {}",
+  "SOUNDCLOUD_INSTALLED_MANUALLY": "manuellt installerad (zip-fil)",
+  "SOUNDCLOUD_INSTALLED_STORE": "installerad från Volumios pluginbutik"
 }

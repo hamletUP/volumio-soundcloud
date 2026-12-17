@@ -44,6 +44,16 @@
             }
           },
           "hidden": true
+        },
+        {
+          "id": "accountAbout",
+          "element": "button",
+          "label": "TRANSLATE.SOUNDCLOUD_ABOUT",
+          "description": "",
+          "onClick": {
+            "type": "openUrl",
+            "url": "https://github.com/patrickkfkan/volumio-soundcloud"
+          }
         }
       ]
     },
@@ -76,7 +86,7 @@
           "doc": "TRANSLATE.SOUNDCLOUD_DOC_EXTENSION_INSTALL",
           "onClick": {
             "type": "openUrl",
-            "url": "https://github.com/hamletUP/volumio-soundcloud/tree/volumio-4-token-refresh/chrome-extension"
+            "url": "https://github.com/patrickkfkan/volumio-soundcloud/tree/HEAD/chrome-extension"
           }
         }
       ]
@@ -107,7 +117,7 @@
           "label": "TRANSLATE.SOUNDCLOUD_SIGN_IN_GUIDE",
           "onClick": {
             "type": "openUrl",
-            "url": "https://github.com/hamletUP/volumio-soundcloud/blob/volumio-4-token-refresh/README.md#signing-in"
+            "url": "https://github.com/patrickkfkan/volumio-soundcloud/blob/HEAD/README.md#signing-in"
           },
           "description": "TRANSLATE.SOUNDCLOUD_DESC_SIGN_IN_GUIDE",
           "doc": "TRANSLATE.SOUNDCLOUD_DOC_MANUAL"

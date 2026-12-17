@@ -17,7 +17,7 @@ import UIConfigHelper from './lib/config/UIConfigHelper';
 import TokenRefresher from './lib/util/TokenRefresher';
 import { applyCredentials, type BrowserCookie, fetchAccountName, getCookieNames, migrateLegacyConfig, normalizeCredentials, recognizeCookies, storeCredentials } from './lib/util/Credentials';
 import os from 'os';
-import fs from 'fs';
+import { getPluginInfo, getRepoLink } from './lib/util/PluginInfo';
 
 const REST_ENDPOINT = 'soundcloud';
 
@@ -82,6 +82,14 @@ class ControllerSoundCloud {
     accountUIConf.description = this.#getAccountStatusText(langCode);
     accountUIConf.content.accountRefreshNow.hidden = !accessToken || !refreshToken;
     accountUIConf.content.accountSignOut.hidden = !accessToken;
+
+    // Where this copy comes from: links follow package.json "repository".
+    const info = getPluginInfo();
+    accountUIConf.content.accountAbout.onClick = { type: 'openUrl', url: info.repoUrl };
+    accountUIConf.content.accountAbout.description = sc.getI18n('SOUNDCLOUD_ABOUT_DESC', info.version, info.repoName,
+      sc.getI18n(info.manuallyInstalled ? 'SOUNDCLOUD_INSTALLED_MANUALLY' : 'SOUNDCLOUD_INSTALLED_STORE'));
+    extensionUIConf.content.extensionInstall.onClick = { type: 'openUrl', url: getRepoLink(info, 'tree', 'chrome-extension') };
+    manualUIConf.content.manualGuide.onClick = { type: 'openUrl', url: getRepoLink(info, 'blob', 'README.md', 'signing-in') };
 
     // Extension
     const { address, ips } = this.#getVolumioAddresses();
@@ -272,19 +280,14 @@ class ControllerSoundCloud {
    */
   restEndpoint(data: any) {
     const action = data?.action;
-    const version = (() => {
-      try {
-        return JSON.parse(fs.readFileSync(`${__dirname}/../package.json`, 'utf8')).version;
-      }
-      catch {
-        return null;
-      }
-    })();
+    const info = getPluginInfo();
     if (action === 'ping') {
       const status = TokenRefresher.getStatus();
       return {
         plugin: 'soundcloud',
-        version,
+        version: info.version,
+        source: info.repoName,
+        manuallyInstalled: info.manuallyInstalled,
         signedIn: !!sc.getConfigValue('accessToken'),
         accountName: sc.get<string>('accountName') || null,
         expiresAt: status.expiresAt,

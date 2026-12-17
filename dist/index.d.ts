@@ -23,7 +23,9 @@ declare class ControllerSoundCloud {
      */
     restEndpoint(data: any): {
         plugin: string;
-        version: any;
+        version: string;
+        source: string;
+        manuallyInstalled: boolean;
         signedIn: boolean;
         accountName: string | null;
         expiresAt: number | null;
@@ -36,6 +38,8 @@ declare class ControllerSoundCloud {
         error: string;
         plugin?: undefined;
         version?: undefined;
+        source?: undefined;
+        manuallyInstalled?: undefined;
         signedIn?: undefined;
         accountName?: undefined;
         expiresAt?: undefined;
@@ -47,6 +51,8 @@ declare class ControllerSoundCloud {
         canRenew: boolean;
         plugin?: undefined;
         version?: undefined;
+        source?: undefined;
+        manuallyInstalled?: undefined;
         signedIn?: undefined;
         accountName?: undefined;
         expiresAt?: undefined;

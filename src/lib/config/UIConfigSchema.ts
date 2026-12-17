@@ -12,7 +12,8 @@ export type UIConfigSectionKey =
 export type UIConfigSectionContentKeyOf<K extends UIConfigSectionKey> =
   K extends 'section_account' ?
     'accountRefreshNow' | 
-    'accountSignOut' :
+    'accountSignOut' | 
+    'accountAbout' :
 
   K extends 'section_extension' ?
     'extensionVolumioAddress' | 
@@ -47,6 +48,7 @@ export type UIConfigElementOf<K extends UIConfigSectionKey, C extends UIConfigSe
   K extends 'section_account' ? (
     C extends 'accountRefreshNow' ? UIConfigButton<K> :
     C extends 'accountSignOut' ? UIConfigButton<K> :
+    C extends 'accountAbout' ? UIConfigButton<K> :
     never
   ) : 
 

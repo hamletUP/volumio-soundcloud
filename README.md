@@ -63,7 +63,15 @@ Optional, for "Add to play history": in DevTools > **Network**, reload the page,
 
 If SoundCloud rejects the refresh token (for example after logging out on all devices or changing your password), Volumio shows a notice; sign in again.
 
+### Forks and links
+
+The settings page links ("Source code and documentation", "Get the extension", "Step-by-step guide") are built from `repository` in `package.json`, using the repository's default branch (`HEAD`). Whoever builds a package sets it: a fork's own releases point to the fork, the official package to the official repository. For a fork, make sure its default branch contains this README and the `chrome-extension` folder (or change the default branch on GitHub); set `repository` back to the upstream repository in a pull request.
+
+The settings page also shows the version, the repository and whether the plugin was installed from a zip file (Volumio marks those as manually installed) or from the plugin store.
+
 ### Security notes
+
+These measures remove the easy, passive ways to get at your SoundCloud login. They cannot make Volumio itself secure: anyone on your network can control Volumio, and even install a plugin of their own through the unauthenticated plugin upload, which runs its install script as root. **Your network is the real boundary** - keep Volumio away from guest and IoT networks (for example in its own VLAN that only your own devices can reach).
 
 - **Saved tokens are never sent to the browser.** Volumio's API has no authentication and allows requests from any origin, so anything on the settings page can be read by any device on your network (and possibly by web pages you visit). The sign-in fields therefore stay empty and only show the last characters of what is saved; leaving a field empty keeps the saved value. Entering a new `oauth_token` replaces the saved token pair.
 - **Only what is needed is stored:** `oauth_token`, `oauth_refresh_token`, and for "Add to play history" `sc_anonymous_id`, `sc_session`, `sc_tracking_user_id` and `datadome`. Other cookies - including `connect_session`, which can create new logins - are dropped, also from configs saved by earlier versions.
@@ -74,6 +82,10 @@ If SoundCloud rejects the refresh token (for example after logging out on all de
 - **If you suspect the login was copied:** on SoundCloud, log out on all devices (or change the password), then sign in again. Because refresh tokens are single-use, someone using a copied refresh token makes Volumio's next renewal fail, which shows up as "rejected" in the status.
 
 ### Changelog
+
+2.3.6
+- Settings: "Source code and documentation" with version, repository and install channel (zip file or plugin store). Links follow `repository` in `package.json` and the repository's default branch, so forks and the official package link to their own repository.
+- README: security notes say that the network is the real boundary; how forks set their links.
 
 2.3.5
 - Security: saved tokens are no longer included in the settings page data (readable by anyone on the network); fields stay empty with a "saved (ends with …)" hint, empty fields keep the saved values, a new oauth_token replaces the pair.

@@ -131,5 +131,9 @@
   "SOUNDCLOUD_SAVED_VALUE": "Saved (ends with …{}) – leave empty to keep",
   "SOUNDCLOUD_SAVED_COOKIES": "Saved: {} – leave empty to keep",
   "SOUNDCLOUD_NOTHING_CHANGED": "Nothing entered – the saved login is kept.",
-  "SOUNDCLOUD_ERR_NO_ACCESS_TOKEN": "Enter oauth_token first – there is no saved login to add to."
+  "SOUNDCLOUD_ERR_NO_ACCESS_TOKEN": "Enter oauth_token first – there is no saved login to add to.",
+  "SOUNDCLOUD_ABOUT": "Source code and documentation",
+  "SOUNDCLOUD_ABOUT_DESC": "Version {} · {} · {}",
+  "SOUNDCLOUD_INSTALLED_MANUALLY": "installed manually (zip file)",
+  "SOUNDCLOUD_INSTALLED_STORE": "installed from the Volumio plugin store"
 }
